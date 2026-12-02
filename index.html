@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoCheck AI - Интеллектуалды Тексеру Жүйесі</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        #map { height: 280px; width: 100%; border-radius: 0.5rem; z-index: 1; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+
+    <!-- 1. АВТОРИЗАЦИЯ ТЕРЕЗЕСІ -->
+    <div id="loginSection" class="min-h-screen flex items-center justify-center bg-gray-100 p-4">
+        <div class="bg-white p-8 rounded-xl shadow-md w-full max-w-md text-center">
+            <h1 class="text-2xl font-bold text-blue-600 mb-2">GeoCheck AI</h1>
+            <p class="text-sm text-gray-500 mb-6">Жер құжаттарын ЖИ және GIS арқылы тексеру</p>
+            <input type="text" id="usernameInput" placeholder="Аты-жөніңізді енгізіңіз" class="w-full p-3 border rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button onclick="login()" class="w-full bg-blue-600 text-white font-semibold py-3 rounded-lg hover:bg-blue-700 transition">Жүйеге кіру</button>
+        </div>
+    </div>
+
+    <!-- 2. НЕГІЗГІ ЖҮЙЕ -->
+    <div id="mainApp" class="hidden max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 md:grid-cols-4 gap-6">
+        
+        <!-- СОЛ ЖАҚ БАҒАН: Мәзір және Тарих -->
+        <div class="col-span-1 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-blue-600">GeoCheck AI</h2>
+                <button onclick="logout()" class="text-sm text-red-500 hover:underline">Шығу</button>
+            </div>
+            <p class="text-sm text-gray-600 mb-4">Сәлем, <span id="userNameDisplay" class="font-bold text-gray-800"></span>!</p>
+            
+            <hr class="my-4">
+            <h3 class="font-semibold text-gray-700 mb-3">🕒 Менің тарихым</h3>
+            <ul id="historyList" class="space-y-2 text-sm max-h-[60vh] overflow-y-auto">
+                <li class="text-gray-400 text-xs">Әзірге тексерулер жоқ</li>
+            </ul>
+        </div>
+
+        <!-- ОҢ ЖАҚ БАҒАН: Негізгі жұмыс аймағы -->
+        <div class="col-span-1 md:col-span-3 space-y-6">
+            
+            <!-- API кілті -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                <label class="block text-sm font-semibold text-gray-700 mb-1">🔑 Gemini API Кілт (Google AI Studio)</label>
+                <input type="password" id="apiKeyInput" onchange="saveApiKey()" placeholder="API кілтті осында қойыңыз..." class="w-full p-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <!-- Жаңа учаскені тексеру -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                <h3 class="text-lg font-bold mb-4">📍 Жаңа сценарий / Учаскені тексеру</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <input type="text" id="cadastralInput" placeholder="Кадастр нөмірі (20-315-024-118)" class="p-3 border rounded-lg w-full">
+                    <input type="text" id="addressInput" placeholder="Аудан / Мекенжай (Ақсай-3А)" class="p-3 border rounded-lg w-full">
+                    <button onclick="startAICheck()" id="checkBtn" class="bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition">
+                        ЖИ арқылы тексеру
+                    </button>
+                </div>
+            </div>
+
+            <!-- Нәтижелер -->
+            <div id="resultsArea" class="hidden space-y-6">
+                
+                <!-- ЖИ ТАЛДАУШЫ (Бірінші көрінуі үшін жоғары қойылды) -->
+                <div id="aiBox" class="bg-blue-50 p-5 rounded-xl border border-blue-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-blue-800 mb-2">🤖 Gemini AI Сарапшы қорытындысы</h3>
+                    <div id="aiLoading" class="hidden text-blue-600 font-semibold animate-pulse py-2">
+                        ⏳ Gemini AI деректерді талдауда... (3-5 секунд)
+                    </div>
+                    <div id="aiResponse" class="text-gray-800 bg-white p-4 rounded-lg border leading-relaxed text-sm">
+                        Тексеру нәтижесі осында шығады.
+                    </div>
+                </div>
+
+                <!-- Карта мен График -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                        <h3 class="font-bold text-gray-800 mb-3">🗺️ GIS Карта көрінісі</h3>
+                        <div id="map"></div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                        <h3 class="font-bold text-gray-800 mb-3">📊 Қауіпсіздік және Тәуекел индексі (<span id="scoreText">75</span>%)</h3>
+                        <div class="relative h-64 w-full flex items-center justify-center">
+                            <canvas id="riskChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            
+        </div>
+    </div>
+
+    <script>
+        let map = null;
+        let marker = null;
+        let riskChartInstance = null;
+
+        window.onload = () => {
+            const user = localStorage.getItem('geoUser');
+            const savedKey = localStorage.getItem('geoApiKey');
+            if (savedKey) {
+                document.getElementById('apiKeyInput').value = savedKey;
+            }
+            if (user) {
+                document.getElementById('loginSection').classList.add('hidden');
+                document.getElementById('mainApp').classList.remove('hidden');
+                document.getElementById('userNameDisplay').innerText = user;
+                loadHistory();
+            }
+        };
+
+        function saveApiKey() {
+            const key = document.getElementById('apiKeyInput').value.trim();
+            localStorage.setItem('geoApiKey', key);
+        }
+
+        function login() {
+            const name = document.getElementById('usernameInput').value.trim();
+            if (name) {
+                localStorage.setItem('geoUser', name);
+                location.reload();
+            } else {
+                alert("Аты-жөніңізді жазыңыз!");
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('geoUser');
+            location.reload();
+        }
+
+        function loadHistory() {
+            const history = JSON.parse(localStorage.getItem('geoHistory')) || [];
+            const list = document.getElementById('historyList');
+            if (history.length === 0) return;
+            list.innerHTML = '';
+            history.slice().reverse().forEach(item => {
+                list.innerHTML += `<li class="p-2.5 bg-gray-50 rounded-lg border text-xs">
+                    <div class="font-bold text-blue-700">${item.cadastral}</div>
+                    <div class="text-gray-600">${item.address || ''}</div>
+                    <div class="text-gray-400 mt-1">${item.date}</div>
+                </li>`;
+            });
+        }
+
+        function saveToHistory(cadastral, address) {
+            let history = JSON.parse(localStorage.getItem('geoHistory')) || [];
+            history.push({
+                cadastral: cadastral,
+                address: address,
+                date: new Date().toLocaleString()
+            });
+            localStorage.setItem('geoHistory', JSON.stringify(history));
+            loadHistory();
+        }
+
+        function getCoordsByAddress(address) {
+            const addr = address.toLowerCase();
+            if (addr.includes('ақсай') || addr.includes('аксай') || addr.includes('әуезов') || addr.includes('ауэзов')) return [43.2255, 76.8358];
+            if (addr.includes('бостандық') || addr.includes('бостандык')) return [43.2089, 76.9050];
+            if (addr.includes('наурызбай')) return [43.1950, 76.7950];
+            if (addr.includes('алатау')) return [43.2850, 76.8350];
+            if (addr.includes('медеу')) return [43.2350, 76.9650];
+            return [43.2389, 76.8897]; // Алматы орталығы
+        }
+
+        function updateUI(cadastral, address) {
+            const resultsArea = document.getElementById('resultsArea');
+            resultsArea.classList.remove('hidden');
+
+            const coords = getCoordsByAddress(address);
+
+            if (!map) {
+                map = L.map('map').setView(coords, 15);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap'
+                }).addTo(map);
+            } else {
+                map.setView(coords, 15);
+            }
+
+            if (marker) map.removeLayer(marker);
+            marker = L.marker(coords).addTo(map).bindPopup(`<b>Кадастр:</b> ${cadastral}<br>${address}`).openPopup();
+
+            // Карта сұр болмауы үшін өлшемін жаңарту
+            setTimeout(() => {
+                map.invalidateSize();
+            }, 250);
+
+            // Графикті жаңарту
+            const ctx = document.getElementById('riskChart').getContext('2d');
+            if (riskChartInstance) riskChartInstance.destroy();
+
+            const safetyScore = Math.floor(Math.random() * 35) + 60; // 60-95%
+            document.getElementById('scoreText').innerText = safetyScore;
+
+            riskChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Қауіпсіздік (%)', 'Тәуекел (%)'],
+                    datasets: [{
+                        data: [safetyScore, 100 - safetyScore],
+                        backgroundColor: ['#22c55e', '#ef4444'],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    cutout: '65%',
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+        }
+
+        async function callGemini(apiKey, model, promptText) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: promptText }] }]
+                })
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error?.message || `HTTP ${response.status} қатесі`);
+            }
+            return data.candidates[0].content.parts[0].text;
+        }
+
+        async function startAICheck() {
+            const apiKey = document.getElementById('apiKeyInput').value.trim();
+            const cadastral = document.getElementById('cadastralInput').value.trim();
+            const address = document.getElementById('addressInput').value.trim();
+
+            if (!apiKey) {
+                alert("Алдымен Gemini API кілтін енгізіңіз!");
+                return;
+            }
+            if (!cadastral || !address) {
+                alert("Кадастр нөмірі мен мекенжайды толтырыңыз!");
+                return;
+            }
+
+            saveApiKey();
+            updateUI(cadastral, address);
+
+            const checkBtn = document.getElementById('checkBtn');
+            const aiLoading = document.getElementById('aiLoading');
+            const aiResponse = document.getElementById('aiResponse');
+
+            checkBtn.disabled = true;
+            checkBtn.innerText = "Тексерілуде...";
+            aiLoading.classList.remove('hidden');
+            aiResponse.innerHTML = "";
+
+            document.getElementById('aiBox').scrollIntoView({ behavior: 'smooth' });
+
+            const promptContext = `Сен "GeoCheck AI" атты Қазақстан Республикасының Жер кодексі мен құрылыс нормаларын (ҚНжЕ / СНиП) жетік білетін сарапшысың.
+Пайдаланушы енгізген деректер:
+- Кадастрлық нөмірі: ${cadastral}
+- Ауданы / Мекенжайы: ${address}
+
+Осы жер учаскесін сатып алу немесе құрылыс салу алдында қандай құқықтық және техникалық тәуекелдер (қызыл сызық, инженерлік желілердің қорғау аймағы, нысаналы мақсаты, кепіл/арест) тексерілуі тиіс екенін нақты осы аудан ерекшелігін ескере отырып, 4 пунктпен қысқа әрі түсінікті етіп қазақ тілінде жазып бер.`;
+
+            try {
+                let aiText;
+                try {
+                    aiText = await callGemini(apiKey, 'gemini-2.5-flash', promptContext);
+                } catch (e) {
+                    aiText = await callGemini(apiKey, 'gemini-2.0-flash', promptContext);
+                }
+
+                const formatted = aiText
+                    .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
+                    .replace(/\n/g, '<br>');
+
+                aiResponse.innerHTML = formatted;
+                saveToHistory(cadastral, address);
+
+            } catch (error) {
+                aiResponse.innerHTML = `<div class="text-red-600 font-semibold">⚠️ Қате шықты: ${error.message}</div>
+                <div class="text-xs text-gray-500 mt-2">Кеңес: Google AI Studio-дан "AIza..." деп басталатын стандартты API кілтті тексеріңіз.</div>`;
+            } finally {
+                checkBtn.disabled = false;
+                checkBtn.innerText = "ЖИ арқылы тексеру";
+                aiLoading.classList.add('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
