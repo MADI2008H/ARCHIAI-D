@@ -1,299 +1,578 @@
-<!DOCTYPE html>
-<html lang="kk">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GeoCheck AI - Интеллектуалды Тексеру Жүйесі</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
-        #map { height: 280px; width: 100%; border-radius: 0.5rem; z-index: 1; }
-    </style>
-</head>
-<body class="bg-gray-50 text-gray-800 font-sans">
+import React, { useState, useRef, useEffect } from 'react';
+import { UploadCloud, FileText, Activity, AlertTriangle, CheckCircle, Download, ChevronRight, Cpu, Building, Maximize, MousePointerClick, History as HistoryIcon, PlusSquare, LogOut, User, Save, Calendar } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, signOut, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, collection, addDoc, onSnapshot } from 'firebase/firestore';
 
-    <!-- 1. АВТОРИЗАЦИЯ ТЕРЕЗЕСІ -->
-    <div id="loginSection" class="min-h-screen flex items-center justify-center bg-gray-100 p-4">
-        <div class="bg-white p-8 rounded-xl shadow-md w-full max-w-md text-center">
-            <h1 class="text-2xl font-bold text-blue-600 mb-2">GeoCheck AI</h1>
-            <p class="text-sm text-gray-500 mb-6">Жер құжаттарын ЖИ және GIS арқылы тексеру</p>
-            <input type="text" id="usernameInput" placeholder="Аты-жөніңізді енгізіңіз" class="w-full p-3 border rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <button onclick="login()" class="w-full bg-blue-600 text-white font-semibold py-3 rounded-lg hover:bg-blue-700 transition">Жүйеге кіру</button>
-        </div>
-    </div>
+// --- FIREBASE INITIALIZATION ---
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'archiai-app';
 
-    <!-- 2. НЕГІЗГІ ЖҮЙЕ -->
-    <div id="mainApp" class="hidden max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 md:grid-cols-4 gap-6">
+const CHART_COLORS = ['#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#f43f5e'];
+
+export default function ArchiAIDashboard() {
+  // Auth State
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  // App State
+  const [activeTab, setActiveTab] = useState('new'); // 'new' or 'history'
+  const [historyData, setHistoryData] = useState([]);
+
+  // Analysis State
+  const [appState, setAppState] = useState('upload'); // 'upload', 'analyzing', 'results'
+  const [file, setFile] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState(null);
+  const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const fileInputRef = useRef(null);
+
+  // --- LOCAL STORAGE FALLBACK HELPER ---
+  const appendToLocalHistory = (dataToSave) => {
+    try {
+      const existing = JSON.parse(localStorage.getItem('archiai_history') || '[]');
+      const newItem = { id: Date.now().toString(), ...dataToSave };
+      const updated = [newItem, ...existing];
+      localStorage.setItem('archiai_history', JSON.stringify(updated));
+      setHistoryData(updated);
+      setSaveSuccess(true);
+    } catch (e) {
+      console.error("Local storage error:", e);
+    }
+  };
+
+  // --- 1. FIREBASE AUTH & LISTENERS ---
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        await signInAnonymously(auth);
+      } catch (e) {
+        console.error("Auth init error:", e);
+      }
+    };
+    initAuth();
+
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Fetch History
+  useEffect(() => {
+    if (!user) return;
+    
+    // 1. Алдымен LocalStorage-тен оқу (Fallback)
+    try {
+      const local = JSON.parse(localStorage.getItem('archiai_history') || '[]');
+      if (local.length > 0) setHistoryData(local);
+    } catch(e) {}
+
+    // 2. Firebase Firestore-тан оқуға тырысу
+    const historyRef = collection(db, 'artifacts', appId, 'users', user.uid, 'analyses');
+    const unsubscribe = onSnapshot(historyRef, (snapshot) => {
+      const data = [];
+      snapshot.forEach(doc => data.push({ id: doc.id, ...doc.data() }));
+      data.sort((a, b) => b.createdAt - a.createdAt);
+      if (data.length > 0) setHistoryData(data);
+    }, (err) => {
+      console.warn("Firestore рұқсат бермеді немесе қате шықты. Local Storage қолданылады.", err.message);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    localStorage.removeItem('archiai_history'); // Жергілікті тарихты да тазалау
+    setHistoryData([]);
+    setAppState('upload');
+    setFile(null);
+    setAnalysisResult(null);
+    // Sign back in anonymously immediately to allow continued use
+    signInAnonymously(auth);
+  };
+
+  // --- FILE UPLOAD HANDLERS ---
+  const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true); };
+  const handleDragLeave = (e) => { e.preventDefault(); setIsDragging(false); };
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFileSelection(e.dataTransfer.files[0]);
+  };
+  const handleFileSelect = (e) => {
+    if (e.target.files && e.target.files[0]) handleFileSelection(e.target.files[0]);
+  };
+  const handleFileSelection = (selectedFile) => {
+    if (selectedFile) setFile(selectedFile);
+  };
+
+  // --- GEMINI AI INTEGRATION ---
+  const fileToBase64 = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = error => reject(error);
+  });
+
+  const startAnalysis = async () => {
+    if (!file) return;
+    setAppState('analyzing');
+    setError('');
+
+    try {
+      const base64Image = await fileToBase64(file);
+      const prompt = `Сен кәсіби сәулетші-сарапшысың. Берілген сәулеттік жоспардың сызбасын (суретін) мұқият оқы. 
+Бөлмелердің атаулары мен аудандарын (ш.м. немесе m2) тап. Бөлмелердің ішкі аудандарының қосындысын есепте (calculatedTotal). Сызбада көрсетілген жалпы мәлімделген ауданды тап (statedTotal). Егер табылмаса, calculatedTotal мәнін қолдан. Айырмашылықты есепте (difference = calculatedTotal - statedTotal). 
+Соңында сәйкессіздіктердің себептерін (қабырғалар, балкон коэффициенттері, т.б.) түсіндіретін кәсіби қазақ тіліндегі сараптамалық мәтін жаз (analysisText).
+
+Қатаң түрде ТЕК осы JSON форматында жауап бер:
+{
+  "rooms": [{"name": "Бөлме атауы", "area": 0.0}],
+  "calculatedTotal": 0.0,
+  "statedTotal": 0.0,
+  "difference": 0.0,
+  "analysisText": "Сараптама мәтіні..."
+}`;
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: prompt },
+            { inlineData: { mimeType: file.type || 'image/jpeg', data: base64Image } }
+          ]
+        }],
+        generationConfig: { responseMimeType: "application/json" }
+      };
+
+      const apiKey = ""; // API key is auto-injected by the environment
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      
+      const result = await response.json();
+      if (result.candidates && result.candidates[0].content.parts[0].text) {
+        const jsonText = result.candidates[0].content.parts[0].text;
+        const parsedResult = JSON.parse(jsonText);
+        setAnalysisResult({ ...parsedResult, fileName: file.name });
+        setAppState('results');
         
-        <!-- СОЛ ЖАҚ БАҒАН: Мәзір және Тарих -->
-        <div class="col-span-1 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-xl font-bold text-blue-600">GeoCheck AI</h2>
-                <button onclick="logout()" class="text-sm text-red-500 hover:underline">Шығу</button>
+        // Автоматты түрде тарихқа сақтау қосылды (Auto-save)
+        if (user) {
+          const dataToSave = { ...parsedResult, fileName: file.name, createdAt: Date.now() };
+          try {
+            const historyRef = collection(db, 'artifacts', appId, 'users', user.uid, 'analyses');
+            await addDoc(historyRef, dataToSave);
+            setSaveSuccess(true); // Батырманы "Сақталды" деп өзгертеді
+          } catch (err) {
+            console.warn("Firebase-ке автоматты сақтау мүмкін болмады, браузер жадына сақталуда:", err.message);
+            appendToLocalHistory(dataToSave);
+          }
+        }
+      } else {
+        throw new Error("Invalid API response format");
+      }
+    } catch (err) {
+      console.error("Analysis Error:", err);
+      setError('Талдау барысында қате кетті. Суреттің сапасын тексеріп, қайта көріңіз.');
+      setAppState('upload');
+    }
+  };
+
+  // --- SAVE & EXPORT ---
+  const saveToHistory = async () => {
+    if (!user || !analysisResult || isSaving) return;
+    setIsSaving(true);
+    const dataToSave = { ...analysisResult, createdAt: Date.now() };
+    try {
+      const historyRef = collection(db, 'artifacts', appId, 'users', user.uid, 'analyses');
+      await addDoc(historyRef, dataToSave);
+      setSaveSuccess(true);
+    } catch (err) {
+      console.warn("Firebase-ке қолмен сақтау мүмкін болмады, браузер жадына сақталуда:", err.message);
+      appendToLocalHistory(dataToSave);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const downloadReport = (data) => {
+    if (!data) return;
+    const reportContent = `
+ArchiAI - Сәулеттік талдау есебі
+================================
+Файл: ${data.fileName || 'Жоспар'}
+Күні: ${new Date(data.createdAt || Date.now()).toLocaleString('kk-KZ')}
+
+ҚОРЫТЫНДЫ САНДЫҚ ДЕРЕКТЕР:
+--------------------------------
+- Есептелген ішкі аудан: ${data.calculatedTotal} ш.м.
+- Мәлімделген жалпы аудан: ${data.statedTotal} ш.м.
+- Айырмашылық: ${data.difference} ш.м.
+
+БӨЛМЕЛЕР БОЙЫНША:
+--------------------------------
+${data.rooms.map(room => `- ${room.name}: ${room.area} ш.м.`).join('\n')}
+
+ЖАСАНДЫ ИНТЕЛЛЕКТ САРАПТАМАСЫ:
+--------------------------------
+${data.analysisText}
+    `;
+
+    const blob = new Blob([reportContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ArchiAI_Есеп_${Date.now()}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // --- RENDERERS ---
+
+  if (authLoading) {
+    return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-blue-500"><Activity className="w-8 h-8 animate-spin" /></div>;
+  }
+
+  const renderUploadState = () => (
+    <div className="max-w-3xl mx-auto mt-4 lg:mt-12 animate-in fade-in zoom-in-95 duration-500">
+      <div className="text-center mb-10">
+        <h2 className="text-3xl md:text-4xl font-bold text-white mb-4 tracking-tight">
+          Жаңа <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-violet-500">Талдау</span> бастау
+        </h2>
+        <p className="text-slate-400 text-lg">Сызбаңызды жүктеп, бөлме аудандары мен сәйкессіздіктерді автоматты түрде тексеріңіз.</p>
+      </div>
+
+      <div 
+        className={`relative group border-2 border-dashed rounded-3xl p-12 text-center transition-all duration-300 ease-in-out
+          ${isDragging ? 'border-blue-500 bg-blue-500/10 scale-105' : 'border-slate-700 bg-slate-800/50 hover:border-blue-500/50 hover:bg-slate-800/80'}
+          ${file ? 'border-green-500/50 bg-green-500/5' : ''}
+        `}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" accept="image/*,.pdf" />
+        
+        {!file ? (
+          <div className="flex flex-col items-center justify-center space-y-4">
+            <div className="w-20 h-20 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shadow-inner group-hover:scale-110 transition-transform duration-300">
+              <UploadCloud className="w-10 h-10 text-blue-400" />
             </div>
-            <p class="text-sm text-gray-600 mb-4">Сәлем, <span id="userNameDisplay" class="font-bold text-gray-800"></span>!</p>
+            <div>
+              <p className="text-xl font-medium text-slate-200">Файлды осында сүйреп әкеліңіз</p>
+              <p className="text-slate-500 mt-2 text-sm">немесе компьютерден таңдау үшін басыңыз (PNG, JPG)</p>
+            </div>
+            <button onClick={() => fileInputRef.current.click()} className="mt-6 px-6 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-medium transition-colors inline-flex items-center gap-2 shadow-md">
+              <MousePointerClick className="w-5 h-5" /> Файлды таңдау
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center space-y-6">
+            <div className="w-20 h-20 rounded-full bg-green-900/30 flex items-center justify-center border border-green-500/30">
+              <FileText className="w-10 h-10 text-green-400" />
+            </div>
+            <div className="text-center">
+              <p className="text-xl font-medium text-green-400 mb-1">Файл дайын!</p>
+              <p className="text-slate-300 font-mono text-sm bg-slate-900 py-1.5 px-4 rounded-lg border border-slate-800">{file.name}</p>
+            </div>
             
-            <hr class="my-4">
-            <h3 class="font-semibold text-gray-700 mb-3">🕒 Менің тарихым</h3>
-            <ul id="historyList" class="space-y-2 text-sm max-h-[60vh] overflow-y-auto">
-                <li class="text-gray-400 text-xs">Әзірге тексерулер жоқ</li>
-            </ul>
-        </div>
-
-        <!-- ОҢ ЖАҚ БАҒАН: Негізгі жұмыс аймағы -->
-        <div class="col-span-1 md:col-span-3 space-y-6">
-            
-            <!-- API кілті -->
-            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                <label class="block text-sm font-semibold text-gray-700 mb-1">🔑 Gemini API Кілт (Google AI Studio)</label>
-                <input type="password" id="apiKeyInput" onchange="saveApiKey()" placeholder="API кілтті осында қойыңыз..." class="w-full p-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <div className="flex gap-4 w-full max-w-md mt-4">
+              <button onClick={() => setFile(null)} className="flex-1 px-6 py-3 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 font-medium transition-colors">
+                Болдырмау
+              </button>
+              <button onClick={startAnalysis} className="flex-[2] px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white font-bold transition-all shadow-lg shadow-blue-500/25 inline-flex items-center justify-center gap-2 group">
+                <Cpu className="w-5 h-5 group-hover:rotate-12 transition-transform" /> Талдауды бастау
+              </button>
             </div>
-
-            <!-- Жаңа учаскені тексеру -->
-            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                <h3 class="text-lg font-bold mb-4">📍 Жаңа сценарий / Учаскені тексеру</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <input type="text" id="cadastralInput" placeholder="Кадастр нөмірі (20-315-024-118)" class="p-3 border rounded-lg w-full">
-                    <input type="text" id="addressInput" placeholder="Аудан / Мекенжай (Ақсай-3А)" class="p-3 border rounded-lg w-full">
-                    <button onclick="startAICheck()" id="checkBtn" class="bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition">
-                        ЖИ арқылы тексеру
-                    </button>
-                </div>
-            </div>
-
-            <!-- Нәтижелер -->
-            <div id="resultsArea" class="hidden space-y-6">
-                
-                <!-- ЖИ ТАЛДАУШЫ (Бірінші көрінуі үшін жоғары қойылды) -->
-                <div id="aiBox" class="bg-blue-50 p-5 rounded-xl border border-blue-200 shadow-sm">
-                    <h3 class="text-lg font-bold text-blue-800 mb-2">🤖 Gemini AI Сарапшы қорытындысы</h3>
-                    <div id="aiLoading" class="hidden text-blue-600 font-semibold animate-pulse py-2">
-                        ⏳ Gemini AI деректерді талдауда... (3-5 секунд)
-                    </div>
-                    <div id="aiResponse" class="text-gray-800 bg-white p-4 rounded-lg border leading-relaxed text-sm">
-                        Тексеру нәтижесі осында шығады.
-                    </div>
-                </div>
-
-                <!-- Карта мен График -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                        <h3 class="font-bold text-gray-800 mb-3">🗺️ GIS Карта көрінісі</h3>
-                        <div id="map"></div>
-                    </div>
-
-                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
-                        <h3 class="font-bold text-gray-800 mb-3">📊 Қауіпсіздік және Тәуекел индексі (<span id="scoreText">75</span>%)</h3>
-                        <div class="relative h-64 w-full flex items-center justify-center">
-                            <canvas id="riskChart"></canvas>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-            
-        </div>
+          </div>
+        )}
+      </div>
+      {error && <p className="text-rose-400 text-center mt-6 bg-rose-500/10 py-2 rounded-lg">{error}</p>}
     </div>
+  );
 
-    <script>
-        let map = null;
-        let marker = null;
-        let riskChartInstance = null;
+  const renderAnalyzingState = () => (
+    <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-8 animate-in fade-in">
+      <div className="relative">
+        <div className="absolute inset-0 bg-blue-500 blur-[60px] opacity-20 rounded-full animate-pulse"></div>
+        <div className="w-32 h-32 relative flex items-center justify-center">
+          <svg className="animate-spin text-blue-500 w-full h-full" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          <Cpu className="absolute w-12 h-12 text-violet-400 animate-pulse" />
+        </div>
+      </div>
+      <div className="text-center space-y-2">
+        <h3 className="text-2xl font-bold text-white tracking-wide">Gemini AI сызбаны оқуда...</h3>
+        <p className="text-slate-400 text-lg flex items-center gap-2 justify-center">
+          Бөлмелерді тану және аудандарды есептеу <span className="flex gap-1"><span className="animate-bounce delay-75">.</span><span className="animate-bounce delay-150">.</span><span className="animate-bounce delay-300">.</span></span>
+        </p>
+      </div>
+    </div>
+  );
 
-        window.onload = () => {
-            const user = localStorage.getItem('geoUser');
-            const savedKey = localStorage.getItem('geoApiKey');
-            if (savedKey) {
-                document.getElementById('apiKeyInput').value = savedKey;
-            }
-            if (user) {
-                document.getElementById('loginSection').classList.add('hidden');
-                document.getElementById('mainApp').classList.remove('hidden');
-                document.getElementById('userNameDisplay').innerText = user;
-                loadHistory();
-            }
-        };
+  const renderAnalysisView = (data, isHistoryView = false) => {
+    if (!data) return null;
+    const diffColor = data.difference === 0 ? 'emerald' : 'rose';
 
-        function saveApiKey() {
-            const key = document.getElementById('apiKeyInput').value.trim();
-            localStorage.setItem('geoApiKey', key);
-        }
+    return (
+      <div className="max-w-6xl mx-auto mt-4 animate-in fade-in slide-in-from-bottom-8 duration-700">
+        
+        {/* Header Actions */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+          <div>
+            <h2 className="text-3xl font-bold text-white mb-2">Талдау нәтижесі</h2>
+            <p className="text-slate-400 flex items-center gap-2 text-sm">
+              <FileText className="w-4 h-4" /> {data.fileName || 'Белгісіз файл'} 
+              {!isHistoryView && <span className="text-blue-400 ml-2">(Жаңа)</span>}
+              {isHistoryView && <span className="text-slate-500 ml-2">{new Date(data.createdAt).toLocaleDateString('kk-KZ')}</span>}
+            </p>
+          </div>
+          <div className="flex gap-3">
+            {!isHistoryView && (
+              <button 
+                onClick={saveToHistory}
+                disabled={isSaving || saveSuccess}
+                className={`px-5 py-2.5 rounded-lg font-medium transition-colors inline-flex items-center gap-2 shadow-sm ${saveSuccess ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/50' : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white'}`}
+              >
+                {saveSuccess ? <CheckCircle className="w-4 h-4" /> : <Save className="w-4 h-4 text-violet-400" />}
+                {saveSuccess ? 'Сақталды' : (isSaving ? 'Сақталуда...' : 'Тарихқа сақтау')}
+              </button>
+            )}
+            <button 
+              onClick={() => downloadReport(data)}
+              className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors inline-flex items-center gap-2 shadow-sm"
+            >
+              <Download className="w-4 h-4" /> Экспорт (.txt)
+            </button>
+          </div>
+        </div>
 
-        function login() {
-            const name = document.getElementById('usernameInput').value.trim();
-            if (name) {
-                localStorage.setItem('geoUser', name);
-                location.reload();
-            } else {
-                alert("Аты-жөніңізді жазыңыз!");
-            }
-        }
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+          <div className="bg-slate-800/50 backdrop-blur-sm border border-slate-700 p-6 rounded-2xl relative overflow-hidden">
+            <div className="absolute -right-4 -top-4 p-4 opacity-10"><Activity className="w-32 h-32 text-blue-500" /></div>
+            <div className="relative z-10">
+              <p className="text-slate-400 font-medium mb-1 flex items-center gap-2"><Maximize className="w-4 h-4" /> Есептелген қосынды</p>
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-4xl font-bold text-white">{data.calculatedTotal?.toFixed(1) || 0}</h3>
+                <span className="text-slate-500 font-semibold">ш.м.</span>
+              </div>
+              <p className="text-xs text-blue-400 mt-3 bg-blue-500/10 inline-block px-2 py-1 rounded">ЖИ таныған бөлмелер негізінде</p>
+            </div>
+          </div>
 
-        function logout() {
-            localStorage.removeItem('geoUser');
-            location.reload();
-        }
+          <div className="bg-slate-800/50 backdrop-blur-sm border border-slate-700 p-6 rounded-2xl relative overflow-hidden">
+             <div className="absolute -right-4 -top-4 p-4 opacity-10"><Building className="w-32 h-32 text-violet-500" /></div>
+            <div className="relative z-10">
+              <p className="text-slate-400 font-medium mb-1">Мәлімделген жалпы аудан</p>
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-4xl font-bold text-white">{data.statedTotal?.toFixed(1) || 0}</h3>
+                <span className="text-slate-500 font-semibold">ш.м.</span>
+              </div>
+              <p className="text-xs text-violet-400 mt-3 bg-violet-500/10 inline-block px-2 py-1 rounded">Сызба мөрінен/мәтінінен алынды</p>
+            </div>
+          </div>
 
-        function loadHistory() {
-            const history = JSON.parse(localStorage.getItem('geoHistory')) || [];
-            const list = document.getElementById('historyList');
-            if (history.length === 0) return;
-            list.innerHTML = '';
-            history.slice().reverse().forEach(item => {
-                list.innerHTML += `<li class="p-2.5 bg-gray-50 rounded-lg border text-xs">
-                    <div class="font-bold text-blue-700">${item.cadastral}</div>
-                    <div class="text-gray-600">${item.address || ''}</div>
-                    <div class="text-gray-400 mt-1">${item.date}</div>
-                </li>`;
-            });
-        }
+          <div className={`bg-slate-800/50 backdrop-blur-sm border border-${diffColor}-900/50 p-6 rounded-2xl relative overflow-hidden`}>
+            <div className="absolute -right-4 -top-4 p-4 opacity-10">
+              {data.difference === 0 ? <CheckCircle className={`w-32 h-32 text-${diffColor}-500`} /> : <AlertTriangle className={`w-32 h-32 text-${diffColor}-500`} />}
+            </div>
+            <div className="relative z-10">
+              <p className="text-slate-400 font-medium mb-1">Айырмашылық</p>
+              <div className="flex items-baseline gap-2">
+                <h3 className={`text-4xl font-bold text-${diffColor}-400`}>
+                  {data.difference > 0 ? '+' : ''}{data.difference?.toFixed(1) || 0}
+                </h3>
+                <span className="text-slate-500 font-semibold">ш.м.</span>
+              </div>
+              <p className={`text-xs mt-3 inline-block px-2 py-1 rounded text-${diffColor}-300 bg-${diffColor}-500/10`}>
+                {data.difference === 0 ? 'Сәйкестік расталды' : 'Назар аударуды қажет етеді'}
+              </p>
+            </div>
+          </div>
+        </div>
 
-        function saveToHistory(cadastral, address) {
-            let history = JSON.parse(localStorage.getItem('geoHistory')) || [];
-            history.push({
-                cadastral: cadastral,
-                address: address,
-                date: new Date().toLocaleString()
-            });
-            localStorage.setItem('geoHistory', JSON.stringify(history));
-            loadHistory();
-        }
+        {/* Details Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Chart */}
+          <div className="bg-slate-800/30 border border-slate-700/50 p-6 rounded-2xl flex flex-col">
+            <h3 className="text-xl font-semibold text-white mb-6">Бөлмелердің таралуы</h3>
+            <div className="flex-grow w-full h-[300px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.rooms || []} margin={{ top: 5, right: 30, left: -20, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
+                  <XAxis dataKey="name" stroke="#94a3b8" tick={{fill: '#94a3b8', fontSize: 12}} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#94a3b8" tick={{fill: '#94a3b8'}} axisLine={false} tickLine={false} />
+                  <Tooltip cursor={{fill: '#334155', opacity: 0.4}} contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #475569', borderRadius: '8px', color: '#fff' }} />
+                  <Bar dataKey="area" name="Ауданы (ш.м.)" radius={[4, 4, 0, 0]}>
+                    {(data.rooms || []).map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
 
-        function getCoordsByAddress(address) {
-            const addr = address.toLowerCase();
-            if (addr.includes('ақсай') || addr.includes('аксай') || addr.includes('әуезов') || addr.includes('ауэзов')) return [43.2255, 76.8358];
-            if (addr.includes('бостандық') || addr.includes('бостандык')) return [43.2089, 76.9050];
-            if (addr.includes('наурызбай')) return [43.1950, 76.7950];
-            if (addr.includes('алатау')) return [43.2850, 76.8350];
-            if (addr.includes('медеу')) return [43.2350, 76.9650];
-            return [43.2389, 76.8897]; // Алматы орталығы
-        }
+          {/* AI Report */}
+          <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700 p-6 rounded-2xl flex flex-col relative overflow-hidden">
+            <div className="absolute -top-24 -right-24 w-64 h-64 bg-blue-600/10 rounded-full blur-3xl"></div>
+            <div className="flex items-center gap-3 mb-4 relative z-10">
+              <div className="p-2 bg-blue-500/20 rounded-lg border border-blue-500/30">
+                <Cpu className="w-6 h-6 text-blue-400" />
+              </div>
+              <div>
+                <h3 className="text-xl font-semibold text-white">ЖИ Сараптамасы</h3>
+                <p className="text-sm text-slate-400">Сәйкессіздік себептерін талдау (Gemini)</p>
+              </div>
+            </div>
+            <div className="flex-grow bg-slate-950/50 rounded-xl p-5 border border-slate-800 overflow-y-auto text-slate-300 leading-relaxed text-sm shadow-inner relative z-10 whitespace-pre-wrap">
+              {data.analysisText}
+            </div>
+          </div>
+        </div>
+        
+        {!isHistoryView && (
+          <div className="mt-8 flex justify-center pb-12">
+            <button onClick={() => { setAppState('upload'); setFile(null); setAnalysisResult(null); }} className="text-slate-400 hover:text-white flex items-center gap-2 transition-colors pb-1 border-b border-transparent hover:border-white">
+              Жаңа файл жүктеу <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
-        function updateUI(cadastral, address) {
-            const resultsArea = document.getElementById('resultsArea');
-            resultsArea.classList.remove('hidden');
+  const renderHistoryState = () => (
+    <div className="max-w-6xl mx-auto mt-4 animate-in fade-in">
+      <div className="flex items-center justify-between mb-8">
+        <h2 className="text-3xl font-bold text-white">Менің тарихым</h2>
+        <span className="bg-slate-800 text-slate-300 px-3 py-1 rounded-full text-sm border border-slate-700">Барлығы: {historyData.length}</span>
+      </div>
 
-            const coords = getCoordsByAddress(address);
+      {historyData.length === 0 ? (
+        <div className="text-center py-20 bg-slate-800/30 rounded-3xl border border-slate-700/50">
+          <HistoryIcon className="w-16 h-16 text-slate-600 mx-auto mb-4" />
+          <h3 className="text-xl font-medium text-slate-300 mb-2">Тарих бос</h3>
+          <p className="text-slate-500 mb-6">Сіз әлі ешқандай жоспарды талдамадыңыз немесе сақтамадыңыз.</p>
+          <button 
+            onClick={() => setActiveTab('new')}
+            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors inline-flex items-center gap-2"
+          >
+            <PlusSquare className="w-5 h-5" /> Жаңа талдау
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {historyData.map((item) => (
+            <div key={item.id} className="bg-slate-800/50 border border-slate-700 p-5 rounded-2xl hover:border-blue-500/50 transition-colors group cursor-pointer" onClick={() => { setAnalysisResult(item); setAppState('results'); setActiveTab('new'); }}>
+              <div className="flex items-start justify-between mb-4">
+                <div className="p-2.5 bg-slate-900 rounded-xl border border-slate-700 group-hover:border-blue-500/30 transition-colors">
+                  <FileText className="w-6 h-6 text-blue-400" />
+                </div>
+                <div className="text-right">
+                  <span className="text-xs text-slate-500 flex items-center justify-end gap-1"><Calendar className="w-3 h-3" /> {new Date(item.createdAt).toLocaleDateString()}</span>
+                </div>
+              </div>
+              <h4 className="text-lg font-medium text-white mb-1 truncate" title={item.fileName}>{item.fileName || 'Сызба'}</h4>
+              
+              <div className="flex justify-between items-end mt-4 pt-4 border-t border-slate-700/50">
+                <div>
+                  <p className="text-xs text-slate-500 mb-1">Айырмашылық</p>
+                  <span className={`text-sm font-bold ${item.difference === 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {item.difference > 0 ? '+' : ''}{item.difference?.toFixed(1)} ш.м.
+                  </span>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 mb-1 text-right">Бөлмелер</p>
+                  <span className="text-sm text-slate-300 font-medium float-right">{item.rooms?.length || 0}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
-            if (!map) {
-                map = L.map('map').setView(coords, 15);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    attribution: '© OpenStreetMap'
-                }).addTo(map);
-            } else {
-                map.setView(coords, 15);
-            }
+  return (
+    <div className="min-h-screen bg-slate-950 font-sans text-slate-200 selection:bg-blue-500/30 flex flex-col md:flex-row">
+      
+      {/* Sidebar Navigation */}
+      <aside className="w-full md:w-64 bg-slate-900/50 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between p-4 md:h-screen sticky top-0 z-50">
+        <div>
+          <div className="flex items-center gap-3 mb-8 px-2 mt-2">
+            <div className="bg-gradient-to-tr from-blue-600 to-violet-600 p-2 rounded-xl shadow-lg shadow-blue-500/20">
+              <Building className="w-6 h-6 text-white" />
+            </div>
+            <span className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">
+              ArchiAI
+            </span>
+          </div>
 
-            if (marker) map.removeLayer(marker);
-            marker = L.marker(coords).addTo(map).bindPopup(`<b>Кадастр:</b> ${cadastral}<br>${address}`).openPopup();
+          <nav className="space-y-2 flex flex-row md:flex-col overflow-x-auto md:overflow-visible">
+            <button 
+              onClick={() => { setActiveTab('new'); if(appState === 'results' && !analysisResult?.id) setAppState('results'); else setAppState('upload'); setAnalysisResult(null); }}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-colors font-medium whitespace-nowrap ${activeTab === 'new' ? 'bg-blue-600/10 text-blue-400 border border-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
+            >
+              <PlusSquare className="w-5 h-5" /> Жаңа талдау
+            </button>
+            <button 
+              onClick={() => setActiveTab('history')}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-colors font-medium whitespace-nowrap ${activeTab === 'history' ? 'bg-violet-600/10 text-violet-400 border border-violet-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
+            >
+              <HistoryIcon className="w-5 h-5" /> Менің тарихым
+            </button>
+          </nav>
+        </div>
 
-            // Карта сұр болмауы үшін өлшемін жаңарту
-            setTimeout(() => {
-                map.invalidateSize();
-            }, 250);
+        <div className="mt-4 md:mt-0 pt-4 border-t border-slate-800">
+          <div className="flex items-center gap-3 px-2 mb-4">
+            <div className="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
+              <User className="w-5 h-5" />
+            </div>
+            <div className="overflow-hidden">
+              <p className="text-sm font-medium text-white truncate">Қонақ (Анонимді)</p>
+              <p className="text-xs text-slate-500 truncate">Профиль</p>
+            </div>
+          </div>
+          <button 
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-slate-400 hover:bg-rose-500/10 hover:text-rose-400 transition-colors font-medium"
+          >
+            <LogOut className="w-5 h-5" /> Тарихты тазалау
+          </button>
+        </div>
+      </aside>
 
-            // Графикті жаңарту
-            const ctx = document.getElementById('riskChart').getContext('2d');
-            if (riskChartInstance) riskChartInstance.destroy();
-
-            const safetyScore = Math.floor(Math.random() * 35) + 60; // 60-95%
-            document.getElementById('scoreText').innerText = safetyScore;
-
-            riskChartInstance = new Chart(ctx, {
-                type: 'doughnut',
-                data: {
-                    labels: ['Қауіпсіздік (%)', 'Тәуекел (%)'],
-                    datasets: [{
-                        data: [safetyScore, 100 - safetyScore],
-                        backgroundColor: ['#22c55e', '#ef4444'],
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    cutout: '65%',
-                    responsive: true,
-                    maintainAspectRatio: false
-                }
-            });
-        }
-
-        async function callGemini(apiKey, model, promptText) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const response = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: promptText }] }]
-                })
-            });
-            const data = await response.json();
-            if (!response.ok) {
-                throw new Error(data.error?.message || `HTTP ${response.status} қатесі`);
-            }
-            return data.candidates[0].content.parts[0].text;
-        }
-
-        async function startAICheck() {
-            const apiKey = document.getElementById('apiKeyInput').value.trim();
-            const cadastral = document.getElementById('cadastralInput').value.trim();
-            const address = document.getElementById('addressInput').value.trim();
-
-            if (!apiKey) {
-                alert("Алдымен Gemini API кілтін енгізіңіз!");
-                return;
-            }
-            if (!cadastral || !address) {
-                alert("Кадастр нөмірі мен мекенжайды толтырыңыз!");
-                return;
-            }
-
-            saveApiKey();
-            updateUI(cadastral, address);
-
-            const checkBtn = document.getElementById('checkBtn');
-            const aiLoading = document.getElementById('aiLoading');
-            const aiResponse = document.getElementById('aiResponse');
-
-            checkBtn.disabled = true;
-            checkBtn.innerText = "Тексерілуде...";
-            aiLoading.classList.remove('hidden');
-            aiResponse.innerHTML = "";
-
-            document.getElementById('aiBox').scrollIntoView({ behavior: 'smooth' });
-
-            const promptContext = `Сен "GeoCheck AI" атты Қазақстан Республикасының Жер кодексі мен құрылыс нормаларын (ҚНжЕ / СНиП) жетік білетін сарапшысың.
-Пайдаланушы енгізген деректер:
-- Кадастрлық нөмірі: ${cadastral}
-- Ауданы / Мекенжайы: ${address}
-
-Осы жер учаскесін сатып алу немесе құрылыс салу алдында қандай құқықтық және техникалық тәуекелдер (қызыл сызық, инженерлік желілердің қорғау аймағы, нысаналы мақсаты, кепіл/арест) тексерілуі тиіс екенін нақты осы аудан ерекшелігін ескере отырып, 4 пунктпен қысқа әрі түсінікті етіп қазақ тілінде жазып бер.`;
-
-            try {
-                let aiText;
-                try {
-                    aiText = await callGemini(apiKey, 'gemini-2.5-flash', promptContext);
-                } catch (e) {
-                    aiText = await callGemini(apiKey, 'gemini-2.0-flash', promptContext);
-                }
-
-                const formatted = aiText
-                    .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
-                    .replace(/\n/g, '<br>');
-
-                aiResponse.innerHTML = formatted;
-                saveToHistory(cadastral, address);
-
-            } catch (error) {
-                aiResponse.innerHTML = `<div class="text-red-600 font-semibold">⚠️ Қате шықты: ${error.message}</div>
-                <div class="text-xs text-gray-500 mt-2">Кеңес: Google AI Studio-дан "AIza..." деп басталатын стандартты API кілтті тексеріңіз.</div>`;
-            } finally {
-                checkBtn.disabled = false;
-                checkBtn.innerText = "ЖИ арқылы тексеру";
-                aiLoading.classList.add('hidden');
-            }
-        }
-    </script>
-</body>
-</html>
+      {/* Main Content Area */}
+      <main className="flex-1 overflow-y-auto p-4 md:p-8">
+        {activeTab === 'new' && (
+          <>
+            {appState === 'upload' && renderUploadState()}
+            {appState === 'analyzing' && renderAnalyzingState()}
+            {appState === 'results' && renderAnalysisView(analysisResult, !!analysisResult?.id)}
+          </>
+        )}
+        {activeTab === 'history' && renderHistoryState()}
+      </main>
+    </div>
+  );
+}
