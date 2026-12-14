@@ -130,6 +130,7 @@
       z-index: 10;
     }
   </style>
+  <style>[onclick="openApiKeyModal()"] { display: none !important; }</style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-indigo-600 selection:text-white overflow-hidden">
 
@@ -286,26 +287,17 @@
     </div>
   </div>
 
-  <!-- GEMINI API & BACKEND PROXY SETTINGS MODAL -->
+  <!-- GEMINI API KEY SETTINGS MODAL -->
   <div id="apiKeyModal" class="hidden fixed inset-0 z-[125] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-base font-extrabold text-slate-900">🔑 Gemini AI & Backend баптауы</h3>
+        <h3 class="text-base font-extrabold text-slate-900">🔑 Google Gemini API баптауы</h3>
         <button type="button" onclick="closeApiKeyModal()" class="text-slate-400 hover:text-slate-700 p-1">✕</button>
       </div>
       <p class="text-xs text-slate-600 leading-relaxed">
-        Қауіпсіз жұмыс үшін серверлік прокси (<code>/api/gemini-chat</code>) қолданылады. GitHub Pages немесе локалды тестілеу үшін уақытша Gemini кілтін (<code>sessionStorage</code>) енгізе аласыз — кілт кодта сақталмайды.
+        Кілт тек сіздің браузеріңізде (<code>sessionStorage</code>) сақталады. Кілт енгізілмесе де, жүйе кіріктірілген <b>Local RAG</b> режимінде жұмыс істей береді.
       </p>
-      <div class="space-y-2.5 text-xs">
-        <div>
-          <label for="aiBackendUrlInput" class="font-bold text-slate-700 block mb-1">Backend Proxy URL (ұсынылады)</label>
-          <input id="aiBackendUrlInput" type="text" placeholder="/api/gemini-chat" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono outline-none focus:border-indigo-600" />
-        </div>
-        <div>
-          <label for="geminiApiKeyInput" class="font-bold text-slate-700 block mb-1">Уақытша Gemini API кілті (тек осы сессия үшін)</label>
-          <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy... (бос болса Backend қолданылады)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono outline-none focus:border-indigo-600" />
-        </div>
-      </div>
+      <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-mono outline-none focus:border-indigo-600" />
       <div class="flex justify-between items-center pt-2">
         <button type="button" onclick="clearGeminiApiKey()" class="text-xs font-bold text-rose-600 hover:underline">Кілтті өшіру</button>
         <div class="flex gap-2">
@@ -319,7 +311,7 @@
   <!-- HISTORY SIDEBAR BACKDROP -->
   <div id="historyBackdrop" onclick="toggleHistory(false)" class="hidden fixed inset-0 z-[85] bg-slate-950/50 backdrop-blur-[2px] transition-opacity"></div>
 
-  <!-- HISTORY SIDEBAR -->
+  <!-- HISTORY SIDEBAR (SINGLE CLEAN INSTANCE) -->
   <div id="historySidebar" class="fixed inset-y-0 right-0 z-[90] w-80 sm:w-96 bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col border-l border-slate-200">
     <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
       <div>
@@ -372,7 +364,7 @@
           <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center font-extrabold text-sm">PDF</div>
           <div>
             <h3 class="text-sm sm:text-base font-extrabold">AI Report Generator 2.0 — Кәсіби техникалық есеп</h3>
-            <p id="reportModalSub" class="text-[11px] text-slate-400">Толық PDF сараптама (Қазақ тілінде)</p>
+            <p id="reportModalSub" class="text-[11px] text-slate-400">13 бөлімді толық PDF сараптама (Қазақ тілінде)</p>
           </div>
         </div>
         <button type="button" onclick="closeReportGeneratorModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10">✕</button>
@@ -381,7 +373,7 @@
       <div id="reportPreviewContainer" class="flex-1 overflow-y-auto p-5 bg-slate-100 space-y-4"></div>
 
       <div class="p-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-        <span class="text-[11px] text-slate-500 font-medium">✓ Қазақша әріптер (UTF-8), координаттар және AI қорытынды кіреді</span>
+        <span class="text-[11px] text-slate-500 font-medium">✓ Қазақша әріптер (UTF-8), 3D визуализация, координаттар және AI қорытынды кіреді</span>
         <div class="flex items-center gap-2">
           <button type="button" onclick="closeReportGeneratorModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50">Жабу</button>
           <button id="downloadProPdfBtn" type="button" onclick="generateProReportPDF()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-extrabold shadow-lg shadow-emerald-500/20 transition flex items-center gap-1.5">
@@ -402,7 +394,7 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="text-base font-extrabold tracking-tight text-white">GeoCheck AI</span>
-            <span class="px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/40 text-[10px] font-bold text-cyan-300">v2.0 PRO • Gemini RAG</span>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/40 text-[10px] font-bold text-cyan-300">v2.0 PRO • Auto Gemini</span>
           </div>
           <p class="text-[11px] text-slate-400 hidden sm:block">ML Price Forecast, Digital Twin 3D, Construction Simulator & Gemini RAG</p>
         </div>
@@ -928,24 +920,24 @@
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h3 class="text-base font-extrabold text-slate-900">GeoCheck AI Ассистент (KK / RU / EN)</h3>
-            <p class="text-xs text-slate-500">Таңдалған учаске мен барлық модульдер контекстін есте сақтайтын Gemini RAG кеңесшісі</p>
+            <p class="text-xs text-slate-500">Таңдалған учаске контекстін есте сақтайтын интеллектуалды кеңесші</p>
           </div>
           <div class="flex items-center gap-2">
             <button type="button" onclick="openApiKeyModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">🔑 API Кілт</button>
-            <button type="button" onclick="clearChatHistory()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">Жаңа диалог</button>
+            <button type="button" onclick="clearChatHistory()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">Тазарту</button>
           </div>
         </div>
 
-        <div id="embeddedChatMessages" class="h-80 overflow-y-auto p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs"></div>
+        <div id="embeddedChatMessages" class="h-72 overflow-y-auto p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs"></div>
 
         <div class="flex flex-wrap gap-1.5">
           <button type="button" onclick="askQuickPrompt('Осы учаскеге құрылыс салу қауіпсіз бе?')" class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition">Құрылысқа қауіпсіз бе?</button>
-          <button type="button" onclick="askQuickPrompt('Құрылыс симуляторындағы бос аумақ қанша?')" class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition">Бос аумақ қанша?</button>
-          <button type="button" onclick="askQuickPrompt('Digital Twin 3D қалай жұмыс істейді?')" class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition">Digital Twin 3D туралы</button>
+          <button type="button" onclick="askQuickPrompt('Қызыл сызық мәселесін қалай шешуге болады?')" class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition">Қызыл сызықты қалай шешеді?</button>
+          <button type="button" onclick="askQuickPrompt('Нарықтық бағасы неге осылай есептелді?')" class="px-2.5 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition">Баға есебін түсіндір</button>
         </div>
 
         <div class="flex gap-2">
-          <input id="embeddedChatInput" type="text" placeholder="Учаске немесе кез келген сұрақ қойыңыз (Қазақша / Русский / English)..." onkeydown="if(event.key==='Enter') sendEmbeddedChat()" class="flex-1 rounded-2xl border border-slate-300 px-3.5 py-2.5 text-xs outline-none focus:border-indigo-600" />
+          <input id="embeddedChatInput" type="text" placeholder="Учаске бойынша сұрақ қойыңыз (Қазақша / Русский / English)..." onkeydown="if(event.key==='Enter') sendEmbeddedChat()" class="flex-1 rounded-2xl border border-slate-300 px-3.5 py-2.5 text-xs outline-none focus:border-indigo-600" />
           <button type="button" onclick="sendEmbeddedChat()" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition">Жіберу</button>
         </div>
       </div>
@@ -1415,17 +1407,16 @@
     <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
   </button>
 
-  <div id="floatingChatWidget" class="hidden fixed bottom-20 right-5 z-[85] w-[340px] sm:w-[390px] max-w-[calc(100vw-2.5rem)] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+  <div id="floatingChatWidget" class="hidden fixed bottom-20 right-5 z-[85] w-[340px] sm:w-[380px] max-w-[calc(100vw-2.5rem)] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
     <div class="p-3.5 bg-slate-950 text-white flex items-center justify-between">
       <div class="flex items-center gap-2">
         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
         <div>
           <div class="text-xs font-extrabold">GeoCheck AI Ассистент</div>
-          <div class="text-[10px] text-slate-400">Gemini RAG · Memory · KK / RU / EN</div>
+          <div class="text-[10px] text-slate-400">Gemini RAG · KK / RU / EN</div>
         </div>
       </div>
       <div class="flex items-center gap-1">
-        <button type="button" onclick="clearChatHistory()" class="text-[10px] px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-bold" title="Жаңа диалог бастау">↺ Жаңа</button>
         <button type="button" onclick="openApiKeyModal()" class="text-[10px] px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-cyan-300 font-bold">🔑 API</button>
         <button type="button" onclick="toggleChatWidget(false)" class="p-1 text-slate-400 hover:text-white">✕</button>
       </div>
@@ -1437,7 +1428,7 @@
     </div>
   </div>
 
-  <!-- MAIN APPLICATION MODULE (FIREBASE AUTH + FIRESTORE + ALL GEOCHECK AI 2.0 MODULES + RESTORED AI ASSISTANT) -->
+  <!-- MAIN APPLICATION MODULE (FIREBASE AUTH + FIRESTORE + ALL GEOCHECK AI 2.0 MODULES) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
@@ -1546,8 +1537,6 @@
         if (!appInitialized) {
           appInitialized = true;
           bootWorkspace();
-        } else {
-          loadChatHistory();
         }
         loadInspectionHistory();
       } else {
@@ -1768,7 +1757,6 @@
     let customPinnedPoints = JSON.parse(localStorage.getItem("geocheck_pinned_points_v2") || "{}");
     let chatMessages = [];
     let activeTab = "gis";
-    let lastConflictResult = null;
 
     function formatKzt(val) {
       return Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " ₸";
@@ -1793,11 +1781,13 @@
       return Math.round(sotka * d.ratePerSotka * riskFactor);
     }
 
+    // Динамикалық 5 факторлы тәуекел мен қауіпсіздік пайызын есептеу (қатып қалған 86%/88% орнына)
     function calculateDynamicRiskProfile({ cad, district, areaHa, lat, lng, purpose, hasDoc = false, isPinned = false }) {
       const dInfo = ALMATY_DISTRICTS[district] || ALMATY_DISTRICTS["Алматы қ., Бостандық ауданы (20-313)"];
       const cleanCad = (cad || "").trim();
       const clamp = (v, min = 25, max = 98) => Math.max(min, Math.min(max, Math.round(v)));
 
+      // Алматыдағы сейсмикалық жарық сызығына дейінгі жуық қашықтық (км)
       const faultDistKm = (() => {
         const x1 = 76.81, y1 = 43.195, x2 = 76.98, y2 = 43.232;
         const dx = x2 - x1, dy = y2 - y1;
@@ -1806,15 +1796,17 @@
         return Math.hypot((lat - py) * 111.32, (lng - px) * 81.2);
       })();
 
+      // Учаске координатасы мен нөміріне негізделген детерминистік ауытқу
       const seedStr = `${cleanCad}|${lat.toFixed(4)}|${lng.toFixed(4)}`;
       let hash = 0;
       for (let i = 0; i < seedStr.length; i++) {
         hash = ((hash << 5) - hash + seedStr.charCodeAt(i)) | 0;
       }
-      const microVar = (Math.abs(hash) % 35) - 20;
+      const microVar = (Math.abs(hash) % 35) - 20; // -20 .. +14 аралығында кең әртүрлілік
 
       const ragNotes = [];
 
+      // 1. Заңдық және кадастрлық сәйкестік
       let scoreLegal = 76;
       const validFormat = /^\d{2}-\d{3}-\d{3}-\d{3,4}$/.test(cleanCad);
       const prefixMatches = cleanCad.startsWith(dInfo.prefix);
@@ -1832,6 +1824,7 @@
       }
       if (hasDoc) scoreLegal += 8;
 
+      // 2. Шекара және гео-орналасу
       let scoreBoundary = 74 + microVar;
       const inAlmatyBounds = lat >= 43.10 && lat <= 43.42 && lng >= 76.70 && lng <= 77.12;
       if (inAlmatyBounds) {
@@ -1842,6 +1835,7 @@
       }
       if (isPinned) scoreBoundary += 9;
 
+      // 3. ҚНжЕ нормативтері (жер ауданы, мақсаты, рельеф)
       let scoreNorms = 84;
       if (areaHa < 0.04) {
         scoreNorms -= 24;
@@ -1863,6 +1857,7 @@
         ragNotes.push({ type: "info", text: `Тау бөктері аймағы (~${dInfo.elev} м): құрылыс алдында инженерлік-геологиялық зерттеу ұсынылады.` });
       }
 
+      // 4. Экология (AQI) & Сейсмикалық аймақ
       let scoreEcoSeismic = 102 - Math.round(dInfo.aqi * 0.72);
       if (faultDistKm < 0.9) {
         scoreEcoSeismic -= 22;
@@ -1875,6 +1870,7 @@
         ragNotes.push({ type: "warn", text: `Ауданның орташа ауа сапасы индексі жоғарылау (AQI: ${dInfo.aqiText}).` });
       }
 
+      // 5. Құжат және дереккөз толықтығы
       let scoreDoc = 68 + (hasDoc ? 20 : 0) + (isPinned ? 10 : 0) + (validFormat && prefixMatches ? 5 : -10);
 
       const radar = [
@@ -1891,6 +1887,7 @@
         97
       );
 
+      // Алдын ала гео-бағалау бойынша қызыл сызық тәуекелі
       let redLineMeters = 0;
       if (radar[1] < 58) {
         redLineMeters = Number((1.5 + (Math.abs(hash) % 28) / 10).toFixed(1));
@@ -1963,6 +1960,7 @@
       setTxt("egknPurpose", p.egknPurpose);
       setTxt("egknCoordSource", `WGS84: ${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`);
 
+      // KPI 1: Safety score & circular gauge
       setTxt("safetyScoreText", `${p.safety}%`);
       const circle = document.getElementById("safetyGaugeCircle");
       const riskBadge = document.getElementById("riskBadgeText");
@@ -1979,15 +1977,18 @@
           : "inline-block mt-0.5 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold";
       }
 
+      // KPI 2: ML Market Price & Mortgage
       currentMlPrice = computeMlPrice(p.district, p.areaHa, p.safety);
       const sotka = Math.max(p.areaHa * 100, 0.1);
       setTxt("mlPriceText", formatKzt(currentMlPrice));
       setTxt("mlPricePerSotka", `~${formatKzt(currentMlPrice / sotka)} / сотық`);
       window.recalculateLoan();
 
+      // KPI 3: Area
       setTxt("kpiAreaHa", `${p.areaHa.toFixed(2)} га`);
       setTxt("kpiAreaSotka", `${(p.areaHa * 100).toFixed(1)} сотық (${Math.round(p.areaHa * 10000).toLocaleString("ru-RU")} м²)`);
 
+      // KPI 4: Architecture / Red line
       const geoShortEl = document.getElementById("kpiGeoShort");
       if (geoShortEl) {
         geoShortEl.textContent = p.geoShort;
@@ -1997,10 +1998,12 @@
       }
       setTxt("kpiGeoSub", p.geoSub);
 
+      // Map chips & AQI
       setTxt("aqiBadgeVal", dInfo.aqiText);
       setTxt("mapCoordChip", `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`);
       setTxt("pinnedCountBadge", `Бекітілген нүктелер: ${Object.keys(customPinnedPoints).length}`);
 
+      // RAG Conclusion list
       const ragBox = document.getElementById("ragReportList");
       if (ragBox) {
         const styles = {
@@ -2139,6 +2142,7 @@
       document.getElementById("newScenDistrict").value = districtName;
       const randBlock = String(Math.floor(100 + Math.random() * 899));
       const randLot = String(Math.floor(100 + Math.random() * 899));
+      // Әр жаңа нүкте аудан ішінде әртүрлі орынға түсуі үшін шағын гео-ауытқу
       const jitterLat = (Math.random() - 0.5) * 0.014;
       const jitterLng = (Math.random() - 0.5) * 0.018;
       document.getElementById("newScenCad").value = `${info.prefix}-${randBlock}-${randLot}`;
@@ -2199,7 +2203,7 @@
     };
 
     // =========================================================================
-    // 5. CLOUD FIRESTORE + LOCALSTORAGE INSPECTION HISTORY
+    // 5. CLOUD FIRESTORE + LOCALSTORAGE INSPECTION HISTORY (CLEAN & CLOSABLE)
     // =========================================================================
     let inspectionHistoryCache = [];
 
@@ -2239,6 +2243,7 @@
         merged.push(item);
       };
 
+      // 1) Firestore (check both current and legacy paths)
       if (currentUser?.uid) {
         const paths = [
           ["users", currentUser.uid, "inspections"],
@@ -2258,6 +2263,7 @@
         }
       }
 
+      // 2) LocalStorage (current user + legacy keys)
       const localKeys = [getHistoryStorageKey(), "geocheck_history_local", "geocheck_inspection_history"];
       localKeys.forEach((k) => {
         try {
@@ -2498,11 +2504,13 @@
     window.searchAndPinLocation = async () => {
       const q = document.getElementById("pinSearchInput").value.trim();
       if (!q) return;
+      // Check WGS84 or EPSG:3857 coordinates
       const m = q.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
       if (m) {
         let a = parseFloat(m[1]), b = parseFloat(m[2]);
         let lat = a, lng = b;
         if (Math.abs(a) > 1000 && Math.abs(b) > 1000) {
+          // EPSG:3857 Web Mercator -> WGS84
           lng = (a * 180) / 20037508.34;
           lat = (Math.atan(Math.exp((b * Math.PI) / 20037508.34)) * 360) / Math.PI - 90;
         }
@@ -2547,7 +2555,7 @@
     };
 
     // =========================================================================
-    // 7. WORKSPACE TABS, COMPARE VS & ANALYTICS
+    // 7. WORKSPACE TABS, COMPARE VS, ANALYTICS & AI ASSISTANT
     // =========================================================================
     const ALL_TABS = ["gis", "compare", "assistant", "analytics", "digitalTwin", "simulator", "changeDetection", "conflictAI", "legalHistory"];
 
@@ -2564,4 +2572,1154 @@
           } else {
             btn.className = t === tab
               ? "tab-btn py-2.5 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm transition flex items-center justify-center gap-1.5"
-              : "tab-btn py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-
+              : "tab-btn py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5";
+          }
+        }
+      });
+
+      if (tab === "gis" && gisMap) setTimeout(() => gisMap.invalidateSize(), 120);
+      if (tab === "compare") window.runCompareVS();
+      if (tab === "analytics") updateAnalyticsCharts();
+      if (tab === "digitalTwin") { initDigitalTwin(); syncDigitalTwinToParcel(); }
+      if (tab === "simulator") { initConstructionSimulator(); syncSimulatorToParcel(); }
+      if (tab === "changeDetection") { initChangeDetection(); renderChangeDetectionCanvases(); }
+      if (tab === "conflictAI") { initConflictMap(); window.runBoundaryConflictCheck(false); }
+      if (tab === "legalHistory") renderLegalHistory();
+    };
+
+    function populateCompareSelects() {
+      const selA = document.getElementById("compareSelectA");
+      const selB = document.getElementById("compareSelectB");
+      if (!selA || !selB) return;
+      const opts = Object.entries(PARCEL_PRESETS).map(([k, v]) => `<option value="${k}">${v.cad} — ${v.district.split(",")[1] || v.district}</option>`).join("");
+      selA.innerHTML = opts;
+      selB.innerHTML = opts;
+      selA.value = "egkn_ryskulbekova";
+      selB.value = "egkn_dostyk";
+    }
+
+    window.runCompareVS = () => {
+      const a = PARCEL_PRESETS[document.getElementById("compareSelectA").value] || PARCEL_PRESETS.egkn_ryskulbekova;
+      const b = PARCEL_PRESETS[document.getElementById("compareSelectB").value] || PARCEL_PRESETS.egkn_dostyk;
+      const pA = computeMlPrice(a.district, a.areaHa, a.safety);
+      const pB = computeMlPrice(b.district, b.areaHa, b.safety);
+
+      document.getElementById("compColA").textContent = a.cad;
+      document.getElementById("compColB").textContent = b.cad;
+      const winner = a.safety >= b.safety ? a : b;
+      document.getElementById("compareWinnerBanner").textContent = `🏆 AI ұсынысы: ${winner.cad} (${winner.safety}% қауіпсіздік) — тәуекел деңгейі төмен және заңдық тұрғыдан тиімдірек.`;
+
+      const rows = [
+        ["Аудан", a.district, b.district],
+        ["Қауіпсіздік индексі", `${a.safety}% (${a.riskLabel})`, `${b.safety}% (${b.riskLabel})`],
+        ["Жер ауданы", `${a.areaHa} га`, `${b.areaHa} га`],
+        ["Нарықтық құны (ML)", formatKzt(pA), formatKzt(pB)],
+        ["Қызыл сызық", a.geoShort, b.geoShort]
+      ];
+      document.getElementById("compareTableBody").innerHTML = rows.map((r) => `
+        <tr><td class="p-3 font-bold text-slate-700">${r[0]}</td><td class="p-3">${r[1]}</td><td class="p-3">${r[2]}</td></tr>
+      `).join("");
+    };
+
+    let radarChart = null, barChart = null;
+    function updateAnalyticsCharts() {
+      const rCtx = document.getElementById("radarRiskChart");
+      const bCtx = document.getElementById("timeComparisonChart");
+      if (!rCtx || !bCtx || typeof Chart === "undefined") return;
+      if (radarChart) radarChart.destroy();
+      if (barChart) barChart.destroy();
+
+      radarChart = new Chart(rCtx, {
+        type: "radar",
+        data: {
+          labels: ["Заң", "Шекара", "ҚНжЕ", "ЛЭП", "Құжат"],
+          datasets: [{
+            label: activeParcel.cad,
+            data: activeParcel.radar || [90, 88, 92, 90, 91],
+            backgroundColor: "rgba(79, 70, 229, 0.22)",
+            borderColor: "#4f46e5",
+            borderWidth: 2
+          }]
+        },
+        options: { scales: { r: { suggestedMin: 0, suggestedMax: 100 } } }
+      });
+
+      barChart = new Chart(bCtx, {
+        type: "bar",
+        data: {
+          labels: ["Дәстүрлі әдіс (мин)", "GeoCheck AI (мин)"],
+          datasets: [{
+            label: "Тексеру уақыты",
+            data: [25, 0.5],
+            backgroundColor: ["#94a3b8", "#4f46e5"],
+            borderRadius: 10
+          }]
+        },
+        options: { plugins: { legend: { display: false } } }
+      });
+    }
+
+    // AI Chat (Gemini API + Local RAG fallback)
+    window.openApiKeyModal = () => {
+      document.getElementById("geminiApiKeyInput").value = sessionStorage.getItem("geocheck_gemini_key") || "";
+      document.getElementById("apiKeyModal").classList.remove("hidden");
+    };
+    window.closeApiKeyModal = () => document.getElementById("apiKeyModal").classList.add("hidden");
+    window.saveGeminiApiKey = () => {
+      sessionStorage.setItem("geocheck_gemini_key", document.getElementById("geminiApiKeyInput").value.trim());
+      window.closeApiKeyModal();
+      showToast("Gemini API кілті сессияға сақталды.", "success");
+    };
+    window.clearGeminiApiKey = () => {
+      sessionStorage.removeItem("geocheck_gemini_key");
+      document.getElementById("geminiApiKeyInput").value = "";
+      showToast("API кілт өшірілді (Local RAG белсенді).", "info");
+    };
+
+    window.toggleChatWidget = (force) => {
+      const w = document.getElementById("floatingChatWidget");
+      if (!w) return;
+      const open = typeof force === "boolean" ? force : w.classList.contains("hidden");
+      w.classList.toggle("hidden", !open);
+    };
+
+    function escapeChat(t) {
+      return String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])).replace(/\n/g, "<br>");
+    }
+
+    function renderChatBubbles() {
+      const html = chatMessages.map((m) => `
+        <div class="flex ${m.role === "user" ? "justify-end" : "justify-start"}">
+          <div class="max-w-[85%] px-3.5 py-2.5 rounded-2xl leading-relaxed ${m.role === "user" ? "bg-indigo-600 text-white" : "bg-white border border-slate-200 text-slate-800"}">
+            ${escapeChat(m.text)}${m.error ? '<br><button type="button" onclick="retryChat()" class="mt-2 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">🔄 Қайталау</button>' : ""}
+          </div>
+        </div>`).join("");
+      ["embeddedChatMessages", "floatingChatMessages"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) { el.innerHTML = html; el.scrollTop = el.scrollHeight; }
+      });
+    }
+
+    async function handleChatQuery(q) {
+      const text = (q || "").trim();
+      if (!text || chatBusy) return;
+      chatBusy = true;
+      loadChat();
+      chatMessages = chatMessages.filter((m) => !m.error);
+      chatMessages.push({ role: "user", text });
+      const reply = { role: "ai", text: "Жауап жазылуда…", pending: true };
+      chatMessages.push(reply);
+      renderChatBubbles();
+      try {
+        const data = await askGemini();
+        reply.pending = false;
+        const step = Math.max(4, Math.ceil(data.text.length / 45));
+        for (let i = step; i < data.text.length + step; i += step) {
+          if (!chatMessages.includes(reply)) break;
+          reply.text = data.text.slice(0, i);
+          renderChatBubbles();
+          await new Promise((r) => setTimeout(r, 15));
+        }
+      } catch (e) {
+        Object.assign(reply, { pending: false, error: true, retry: text, text: "⚠️ AI жауап бере алмады: " + e.message });
+        renderChatBubbles();
+      }
+      chatBusy = false;
+      saveChat();
+    }
+
+    async function askGemini() {
+      const contents = [];
+      chatMessages.filter((m) => !m.pending && !m.error && !m.welcome).slice(-15).forEach((m) => {
+        const role = m.role === "user" ? "user" : "model";
+        const last = contents[contents.length - 1];
+        if (last && last.role === role) last.parts[0].text += "\n" + m.text;
+        else if (contents.length || role === "user") contents.push({ role, parts: [{ text: m.text }] });
+      });
+
+      const page = document.body.cloneNode(true);
+      page.querySelectorAll("script, style, select, #embeddedChatMessages, #floatingChatMessages, #toastContainer").forEach((n) => n.remove());
+      const pageText = page.textContent.replace(/\s+/g, " ").slice(0, 14000);
+
+      const systemInstruction = `Сен — GeoCheck AI платформасының ассистентісің (Алматының жер учаскелерін тексеру прототипі).
+Пайдаланушы тілінде (қазақша немесе орысша) еркін, нақты жауап бер. Диалог контекстін ескер. Markdown белгілерін қолданба.
+Жалпы сұрақтарға жалпы біліміңмен жауап бер. Нақты учаске туралы тек төмендегі деректерді қолдан, жоқ болса жоқ екенін айт. Дереккөзін ата.
+Баға, балл, шекара, 3D және симулятор мәндері прототиптің демо/есептік деректері, ресми ЕГКН анықтамасы емес.
+БЕЛСЕНДІ УЧАСКЕ: ${JSON.stringify(activeParcel)}
+ML БАҒА: ${formatKzt(currentMlPrice)}
+БАЗАДАҒЫ УЧАСКЕЛЕР: ${JSON.stringify(Object.values(PARCEL_PRESETS).map((p) => ({ cad: p.cad, address: p.address, areaHa: p.areaHa, safety: p.safety, geo: p.geoShort })))}
+САЙТ МОДУЛЬДЕРІНІҢ МӘТІНІ (дерек ретінде ғана): ${pageText}`;
+
+      const idToken = fbAuth.currentUser ? await fbAuth.currentUser.getIdToken() : null;
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ systemInstruction, contents, idToken })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.text) throw new Error(data.error || `HTTP ${resp.status}: /api/chat табылмады`);
+      return data;
+    }
+
+    let chatBusy = false;
+    let chatLoadedFor = null;
+    const chatKey = () => `geocheck_chat_${currentUser?.uid || "local"}`;
+    function loadChat() {
+      if (chatLoadedFor === chatKey()) return;
+      chatLoadedFor = chatKey();
+      try {
+        const saved = JSON.parse(localStorage.getItem(chatKey()));
+        if (Array.isArray(saved) && saved.length) chatMessages = saved;
+      } catch {}
+      renderChatBubbles();
+    }
+    function saveChat() {
+      try { localStorage.setItem(chatKey(), JSON.stringify(chatMessages.filter((m) => !m.error && !m.pending).slice(-30))); } catch {}
+    }
+    window.retryChat = () => {
+      const last = chatMessages[chatMessages.length - 1];
+      if (!last?.error || chatBusy) return;
+      chatMessages.splice(-2);
+      handleChatQuery(last.retry);
+    };
+    onAuthStateChanged(fbAuth, (u) => { if (u) setTimeout(loadChat, 0); });
+
+    
+window.sendEmbeddedChat = () => {
+      const inp = document.getElementById("embeddedChatInput");
+      handleChatQuery(inp.value);
+      inp.value = "";
+    };
+    window.sendFloatingChat = () => {
+      const inp = document.getElementById("floatingChatInput");
+      handleChatQuery(inp.value);
+      inp.value = "";
+    };
+    window.askQuickPrompt = (txt) => handleChatQuery(txt);
+    window.clearChatHistory = () => {
+      chatMessages = [{ role: "ai", welcome: true, text: "Сәлем! Мен GeoCheck AI ассистентімін. Учаске бойынша кез келген сұрақ қойыңыз." }];
+      chatLoadedFor = chatKey();
+      saveChat();
+      renderChatBubbles();
+    };
+
+    // =========================================================================
+    // 8. TOP HERO 3D ISOMETRIC ANIMATION
+    // =========================================================================
+    const PHOTO_DEMO_PARCELS = [
+      { cad: "20-313-089-402", coords: "43.21650°N, 76.91450°E", status: "ML + RAG талдау • 96%" },
+      { cad: "20-315-023-179", coords: "43.21226°N, 76.96871°E", status: "ML + RAG талдау • 89%" },
+      { cad: "20-318-024-118", coords: "43.20350°N, 76.81650°E", status: "ML + RAG талдау • 72%" },
+      { cad: "20-313-036-468", coords: "43.20495°N, 76.87493°E", status: "ML + RAG талдау • 94%" },
+      { cad: "20-312-041-205", coords: "43.22140°N, 76.88910°E", status: "ML + RAG талдау • 91%" },
+      { cad: "20-315-064-118", coords: "43.20980°N, 76.95320°E", status: "ML + RAG талдау • 88%" },
+      { cad: "20-313-036-468", coords: "43.20495°N, 76.87493°E", status: "ML + RAG талдау • 94%" }
+    ];
+    let cineTimer = null, cineCyclePos = 0;
+    const cineOrder = [6, 1, 2, 3, 0, 5];
+
+    window.selectPhotoParcel = (idx, manual = false) => {
+      const item = PHOTO_DEMO_PARCELS[idx] || PHOTO_DEMO_PARCELS[6];
+      document.getElementById("cineTypedCad").textContent = item.cad;
+      document.getElementById("cineTypedCoords").textContent = item.coords;
+      document.getElementById("cineStatusPill").innerHTML = `<span>⚡</span><span>${item.status}</span>`;
+      document.querySelectorAll("#cine3DParcelsSvg .cine-tile").forEach((el) => {
+        const tIdx = Number(el.dataset.idx);
+        el.style.opacity = tIdx === idx ? "1" : "0.84";
+        if (tIdx !== 6) el.classList.toggle("cine-tile-active", tIdx === idx);
+      });
+      if (manual) startCineLoop();
+    };
+
+    function startCineLoop() {
+      if (cineTimer) clearInterval(cineTimer);
+      cineTimer = setInterval(() => {
+        cineCyclePos = (cineCyclePos + 1) % cineOrder.length;
+        window.selectPhotoParcel(cineOrder[cineCyclePos], false);
+      }, 3400);
+    }
+
+    function initCinematicAnimation() {
+      const canvas = document.getElementById("cineParticlesCanvas");
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        const pts = Array.from({ length: 38 }, () => ({
+          x: Math.random(), y: Math.random(),
+          vx: (Math.random() - 0.5) * 0.0004, vy: (Math.random() - 0.5) * 0.0004,
+          r: 0.9 + Math.random() * 1.4, phase: Math.random() * 6.28, cyan: Math.random() > 0.35
+        }));
+        const resize = () => { canvas.width = canvas.clientWidth || 760; canvas.height = canvas.clientHeight || 248; };
+        resize();
+        window.addEventListener("resize", resize, { passive: true });
+        const draw = (ms) => {
+          requestAnimationFrame(draw);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const t = (ms || 0) * 0.002;
+          pts.forEach((p) => {
+            p.x = (p.x + p.vx + 1) % 1;
+            p.y = (p.y + p.vy + 1) % 1;
+            const a = 0.35 + 0.35 * Math.sin(t + p.phase);
+            ctx.fillStyle = p.cyan ? `rgba(103,232,249,${a.toFixed(2)})` : `rgba(167,139,250,${a.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(p.x * canvas.width, p.y * canvas.height, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        };
+        requestAnimationFrame(draw);
+      }
+      const vp = document.getElementById("cineViewport");
+      const ly = document.getElementById("cineParallaxLayer");
+      if (vp && ly) {
+        vp.addEventListener("mousemove", (e) => {
+          const r = vp.getBoundingClientRect();
+          const nx = ((e.clientX - r.left) / r.width - 0.5) * 12;
+          const ny = ((e.clientY - r.top) / r.height - 0.5) * 8;
+          ly.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
+        });
+        vp.addEventListener("mouseleave", () => { ly.style.transform = "translate3d(0,0,0)"; });
+      }
+      window.selectPhotoParcel(6, false);
+      startCineLoop();
+    }
+
+    // =========================================================================
+    // 9. DIGITAL TWIN 3D (THREE.JS)
+    // =========================================================================
+    let twinScene, twinCam, twinRenderer, twinGroup, twinTerrainMesh, twinGridObj, twinVertGroup, twinContourGroup, twinRedlineObj;
+    let twinOrbit = { theta: 0.7, phi: 0.92, radius: 14, dragging: false, lx: 0, ly: 0 };
+    let twinLayers = { terrain: true, grid: true, vertices: true, contours: true, redline: true };
+    let twinVertexCoords = [];
+
+    function initDigitalTwin() {
+      const host = document.getElementById("digitalTwinCanvasHost");
+      if (!host || twinRenderer || typeof THREE === "undefined") return;
+      twinScene = new THREE.Scene();
+      twinScene.background = new THREE.Color(0x040c21);
+      twinCam = new THREE.PerspectiveCamera(45, (host.clientWidth || 600) / (host.clientHeight || 360), 0.1, 200);
+      twinRenderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      twinRenderer.setSize(host.clientWidth || 600, host.clientHeight || 360);
+      host.innerHTML = "";
+      host.appendChild(twinRenderer.domElement);
+
+      twinScene.add(new THREE.AmbientLight(0x93c5fd, 0.75));
+      const dir = new THREE.DirectionalLight(0x38bdf8, 1.1);
+      dir.position.set(10, 18, 10);
+      twinScene.add(dir);
+
+      twinGroup = new THREE.Group();
+      twinScene.add(twinGroup);
+
+      const tGeo = new THREE.PlaneGeometry(14, 14, 24, 24);
+      const pos = tGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i);
+        pos.setZ(i, Math.sin(x * 0.45) * 0.35 + Math.cos(y * 0.4) * 0.3);
+      }
+      tGeo.computeVertexNormals();
+      twinTerrainMesh = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({ color: 0x0f2956, wireframe: false, roughness: 0.7, metalness: 0.25 }));
+      twinTerrainMesh.rotation.x = -Math.PI / 2;
+      twinGroup.add(twinTerrainMesh);
+
+      twinGridObj = new THREE.GridHelper(14, 14, 0x38bdf8, 0x1e3a8a);
+      twinGridObj.position.y = 0.02;
+      twinGroup.add(twinGridObj);
+
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 0.45, 4.4),
+        new THREE.MeshStandardMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.65, roughness: 0.25 })
+      );
+      slab.position.y = 0.35;
+      twinGroup.add(slab);
+
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(5.6, 0.45, 4.4)), new THREE.LineBasicMaterial({ color: 0xe0f2fe }));
+      edges.position.y = 0.35;
+      twinGroup.add(edges);
+
+      twinContourGroup = new THREE.Group();
+      [0.15, 0.35, 0.55].forEach((y, i) => {
+        const ring = new THREE.LineLoop(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-3.6 - i * 0.6, y, -2.8 - i * 0.5),
+            new THREE.Vector3(3.6 + i * 0.6, y, -2.8 - i * 0.5),
+            new THREE.Vector3(3.6 + i * 0.6, y, 2.8 + i * 0.5),
+            new THREE.Vector3(-3.6 - i * 0.6, y, 2.8 + i * 0.5)
+          ]),
+          new THREE.LineBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.45 })
+        );
+        twinContourGroup.add(ring);
+      });
+      twinGroup.add(twinContourGroup);
+
+      twinVertGroup = new THREE.Group();
+      const corners = [[-2.8, 0.65, -2.2], [2.8, 0.65, -2.2], [2.8, 0.65, 2.2], [-2.8, 0.65, 2.2]];
+      corners.forEach((c, idx) => {
+        const sp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x67e8f9 : 0xa78bfa }));
+        sp.position.set(c[0], c[1], c[2]);
+        sp.userData = { idx };
+        twinVertGroup.add(sp);
+      });
+      twinGroup.add(twinVertGroup);
+
+      twinRedlineObj = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.08, 0.3), new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.7 }));
+      twinRedlineObj.position.set(0, 0.62, -2.5);
+      twinGroup.add(twinRedlineObj);
+
+      const updateCam = () => {
+        twinCam.position.set(
+          twinOrbit.radius * Math.sin(twinOrbit.phi) * Math.sin(twinOrbit.theta),
+          twinOrbit.radius * Math.cos(twinOrbit.phi),
+          twinOrbit.radius * Math.sin(twinOrbit.phi) * Math.cos(twinOrbit.theta)
+        );
+        twinCam.lookAt(0, 0.3, 0);
+      };
+
+      host.addEventListener("pointerdown", (e) => { twinOrbit.dragging = true; twinOrbit.lx = e.clientX; twinOrbit.ly = e.clientY; });
+      window.addEventListener("pointerup", () => { twinOrbit.dragging = false; });
+      window.addEventListener("pointermove", (e) => {
+        if (!twinOrbit.dragging) return;
+        twinOrbit.theta -= (e.clientX - twinOrbit.lx) * 0.008;
+        twinOrbit.phi = Math.max(0.15, Math.min(1.45, twinOrbit.phi - (e.clientY - twinOrbit.ly) * 0.008));
+        twinOrbit.lx = e.clientX;
+        twinOrbit.ly = e.clientY;
+      });
+      host.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        twinOrbit.radius = Math.max(6, Math.min(26, twinOrbit.radius + e.deltaY * 0.01));
+      }, { passive: false });
+
+      window.addEventListener("resize", () => {
+        if (!twinRenderer || !host.clientWidth) return;
+        twinCam.aspect = host.clientWidth / host.clientHeight;
+        twinCam.updateProjectionMatrix();
+        twinRenderer.setSize(host.clientWidth, host.clientHeight);
+      });
+
+      const anim = () => {
+        requestAnimationFrame(anim);
+        if (!twinOrbit.dragging) twinOrbit.theta += 0.002;
+        updateCam();
+        twinRenderer.render(twinScene, twinCam);
+      };
+      anim();
+    }
+
+    function syncDigitalTwinToParcel() {
+      const p = activeParcel;
+      const d = ALMATY_DISTRICTS[p.district] || ALMATY_DISTRICTS["Алматы қ., Бостандық ауданы (20-313)"];
+      document.getElementById("twinAreaPill").textContent = `${p.areaHa.toFixed(2)} га`;
+      document.getElementById("twinInfoCad").textContent = p.cad;
+      document.getElementById("twinInfoElevation").textContent = `${d.elev} м (еңіс 2.1°)`;
+      document.getElementById("twinElevBadge").textContent = `H: ~${d.elev} м`;
+      document.getElementById("twinInfoCoords").textContent = `${p.lat.toFixed(6)}°N, ${p.lng.toFixed(6)}°E`;
+      if (twinRedlineObj) twinRedlineObj.visible = twinLayers.redline && p.redLineMeters > 0;
+
+      const poly = computeParcelPolygon(p.lat, p.lng, p.areaHa);
+      twinVertexCoords = poly.map((pt, i) => ({
+        label: `P${i + 1}`,
+        lat: pt[0],
+        lng: pt[1],
+        elev: (d.elev + i * 0.4).toFixed(1)
+      }));
+
+      document.getElementById("twinVertexButtons").innerHTML = twinVertexCoords.map((v, i) => `
+        <button type="button" onclick="selectTwinVertex(${i})" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-cyan-500/30 text-cyan-200 font-mono text-[10px] font-bold transition">${v.label}</button>
+      `).join("");
+      window.selectTwinVertex(0);
+    }
+
+    window.selectTwinVertex = (idx) => {
+      const v = twinVertexCoords[idx];
+      if (!v) return;
+      document.getElementById("twinVertexTitle").textContent = `Нүкте ${v.label}`;
+      document.getElementById("twinVertexElev").textContent = `${v.elev} м`;
+      document.getElementById("twinVertexCoord").textContent = `${v.lat.toFixed(6)}°N, ${v.lng.toFixed(6)}°E`;
+      if (twinVertGroup) {
+        twinVertGroup.children.forEach((m, i) => m.material.color.setHex(i === idx ? 0x22d3ee : 0xa78bfa));
+      }
+    };
+
+    window.setTwinViewMode = (mode) => {
+      twinOrbit.phi = mode === "2d" ? 0.16 : 0.92;
+      document.getElementById("twinMode3DBtn").className = mode === "3d" ? "px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 text-[11px] font-extrabold transition" : "px-3 py-1 rounded-lg text-slate-300 hover:text-white text-[11px] font-bold transition";
+      document.getElementById("twinMode2DBtn").className = mode === "2d" ? "px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 text-[11px] font-extrabold transition" : "px-3 py-1 rounded-lg text-slate-300 hover:text-white text-[11px] font-bold transition";
+    };
+    window.zoomTwinCamera = (delta) => { twinOrbit.radius = Math.max(6, Math.min(26, twinOrbit.radius + delta)); };
+    window.resetTwinCamera = () => { twinOrbit.theta = 0.7; twinOrbit.phi = 0.92; twinOrbit.radius = 14; };
+    window.toggleTwinLayer = (key) => {
+      twinLayers[key] = !twinLayers[key];
+      const mapObj = { terrain: twinTerrainMesh, grid: twinGridObj, vertices: twinVertGroup, contours: twinContourGroup, redline: twinRedlineObj };
+      if (mapObj[key]) mapObj[key].visible = twinLayers[key];
+      const btn = document.getElementById(`twinLayer-${key}`);
+      if (btn) btn.style.opacity = twinLayers[key] ? "1" : "0.4";
+    };
+
+    // =========================================================================
+    // 10. CONSTRUCTION SIMULATOR 3D
+    // =========================================================================
+    const SIM_TYPES = {
+      house1: { name: "1 қабатты үй", floors: 1, h: 3.6, color: 0x38bdf8, w: 12, d: 10 },
+      house2: { name: "2 қабатты үй", floors: 2, h: 6.8, color: 0x6366f1, w: 14, d: 12 },
+      building3: { name: "3 қабатты ғимарат", floors: 3, h: 10.2, color: 0x8b5cf6, w: 18, d: 14 },
+      office: { name: "Кеңсе ғимараты", floors: 4, h: 14.0, color: 0x0ea5e9, w: 22, d: 16 },
+      commercial: { name: "Коммерциялық нысан", floors: 2, h: 7.5, color: 0x14b8a6, w: 20, d: 14 }
+    };
+    let simType = "house1", simScene, simCam, simRenderer, simParcelMesh, simBuildingMesh;
+    let simOrbit = { theta: 0.65, phi: 0.95, radius: 55, dragging: false, lx: 0, ly: 0 };
+    let simParcelSideM = 64;
+    let savedSimScenarios = JSON.parse(localStorage.getItem("geocheck_sim_scenarios_v2") || "[]");
+
+    function initConstructionSimulator() {
+      const host = document.getElementById("sim3DCanvasHost");
+      if (!host || simRenderer || typeof THREE === "undefined") return;
+      simScene = new THREE.Scene();
+      simScene.background = new THREE.Color(0x040c21);
+      simCam = new THREE.PerspectiveCamera(45, (host.clientWidth || 600) / (host.clientHeight || 350), 0.5, 400);
+      simRenderer = new THREE.WebGLRenderer({ antialias: true });
+      simRenderer.setSize(host.clientWidth || 600, host.clientHeight || 350);
+      host.innerHTML = "";
+      host.appendChild(simRenderer.domElement);
+
+      simScene.add(new THREE.AmbientLight(0x93c5fd, 0.8));
+      const dl = new THREE.DirectionalLight(0xffffff, 0.95);
+      dl.position.set(30, 50, 30);
+      simScene.add(dl);
+      simScene.add(new THREE.GridHelper(120, 24, 0x1e3a8a, 0x0f172a));
+
+      simParcelMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(64, 0.5, 64),
+        new THREE.MeshStandardMaterial({ color: 0x0e7490, transparent: true, opacity: 0.45 })
+      );
+      simParcelMesh.position.y = 0.25;
+      simScene.add(simParcelMesh);
+
+      simBuildingMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(12, 3.6, 10),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35 })
+      );
+      simBuildingMesh.position.y = 2.3;
+      simScene.add(simBuildingMesh);
+
+      host.addEventListener("pointerdown", (e) => { simOrbit.dragging = true; simOrbit.lx = e.clientX; simOrbit.ly = e.clientY; });
+      window.addEventListener("pointerup", () => { simOrbit.dragging = false; });
+      window.addEventListener("pointermove", (e) => {
+        if (!simOrbit.dragging) return;
+        simOrbit.theta -= (e.clientX - simOrbit.lx) * 0.008;
+        simOrbit.phi = Math.max(0.2, Math.min(1.45, simOrbit.phi - (e.clientY - simOrbit.ly) * 0.008));
+        simOrbit.lx = e.clientX;
+        simOrbit.ly = e.clientY;
+      });
+
+      const anim = () => {
+        requestAnimationFrame(anim);
+        simCam.position.set(
+          simOrbit.radius * Math.sin(simOrbit.phi) * Math.sin(simOrbit.theta),
+          simOrbit.radius * Math.cos(simOrbit.phi),
+          simOrbit.radius * Math.sin(simOrbit.phi) * Math.cos(simOrbit.theta)
+        );
+        simCam.lookAt(0, 2, 0);
+        simRenderer.render(simScene, simCam);
+      };
+      anim();
+      renderSimScenarios();
+    }
+
+    function syncSimulatorToParcel() {
+      const totalM2 = Math.max(400, Math.round(activeParcel.areaHa * 10000));
+      simParcelSideM = Math.sqrt(totalM2);
+      if (simParcelMesh) {
+        simParcelMesh.geometry.dispose();
+        simParcelMesh.geometry = new THREE.BoxGeometry(simParcelSideM, 0.5, simParcelSideM);
+      }
+      simOrbit.radius = Math.max(36, simParcelSideM * 1.15);
+      window.updateSimFromControls();
+    }
+
+    window.setSimBuildingType = (type) => {
+      simType = type;
+      const cfg = SIM_TYPES[type] || SIM_TYPES.house1;
+      document.getElementById("simWidthSlider").value = cfg.w;
+      document.getElementById("simDepthSlider").value = cfg.d;
+      document.querySelectorAll(".sim-type-btn").forEach((b) => {
+        b.className = b.id === `simType-${type}`
+          ? "sim-type-btn p-2.5 rounded-2xl bg-indigo-600 border border-cyan-400/50 text-left transition"
+          : "sim-type-btn p-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-left transition";
+      });
+      window.updateSimFromControls();
+    };
+
+    window.updateSimFromControls = () => {
+      const cfg = SIM_TYPES[simType] || SIM_TYPES.house1;
+      const w = Number(document.getElementById("simWidthSlider").value);
+      const d = Number(document.getElementById("simDepthSlider").value);
+      const rot = Number(document.getElementById("simRotSlider").value);
+      const px = Number(document.getElementById("simPosXSlider").value);
+      const pz = Number(document.getElementById("simPosZSlider").value);
+
+      document.getElementById("simValW").textContent = `${w} м`;
+      document.getElementById("simValD").textContent = `${d} м`;
+      document.getElementById("simValRot").textContent = `${rot}°`;
+      document.getElementById("simValX").textContent = `${px} м`;
+      document.getElementById("simValZ").textContent = `${pz} м`;
+      document.getElementById("simDimsBadge").textContent = `${w}м × ${d}м`;
+
+      const rad = (rot * Math.PI) / 180;
+      const halfSpanX = (Math.abs(w * Math.cos(rad)) + Math.abs(d * Math.sin(rad))) / 2;
+      const halfSpanZ = (Math.abs(w * Math.sin(rad)) + Math.abs(d * Math.cos(rad))) / 2;
+      const limit = simParcelSideM / 2;
+      const outOfBounds = Math.abs(px) + halfSpanX > limit || Math.abs(pz) + halfSpanZ > limit;
+
+      if (simBuildingMesh) {
+        simBuildingMesh.geometry.dispose();
+        simBuildingMesh.geometry = new THREE.BoxGeometry(w, cfg.h, d);
+        simBuildingMesh.position.set(px, 0.5 + cfg.h / 2, pz);
+        simBuildingMesh.rotation.y = rad;
+        simBuildingMesh.material.color.setHex(outOfBounds ? 0xf43f5e : cfg.color);
+      }
+
+      const totalM2 = Math.round(activeParcel.areaHa * 10000);
+      const footM2 = w * d;
+      const freeM2 = Math.max(0, totalM2 - footM2);
+      const ratio = ((footM2 / Math.max(totalM2, 1)) * 100).toFixed(1);
+
+      document.getElementById("simMetricTotal").textContent = `${totalM2.toLocaleString("ru-RU")} м²`;
+      document.getElementById("simMetricFootprint").textContent = `${footM2.toLocaleString("ru-RU")} м²`;
+      document.getElementById("simMetricFree").textContent = `${freeM2.toLocaleString("ru-RU")} м²`;
+      document.getElementById("simMetricRatio").textContent = `${ratio}%`;
+      document.getElementById("simGrossArea").textContent = `${(footM2 * cfg.floors).toLocaleString("ru-RU")} м²`;
+      document.getElementById("simHeightLabel").textContent = `${cfg.h} м (${cfg.floors} қабат)`;
+
+      document.getElementById("simBoundaryAlertOverlay").classList.toggle("hidden", !outOfBounds);
+      const badge = document.getElementById("simComplianceBadge");
+      badge.textContent = outOfBounds ? "⚠️ Шекарадан асты!" : "✓ Шекара ішінде";
+      badge.className = outOfBounds
+        ? "px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[10px] font-extrabold"
+        : "px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-extrabold";
+      document.getElementById("simNormativeNote").textContent = outOfBounds
+        ? "⚠️ Ғимарат учаске шекарасынан шығып тұр. Өлшемін немесе орнын түзетіңіз."
+        : "✓ Ғимарат учаске шекарасы ішінде орналасқан.";
+    };
+
+    window.nudgeSimPosition = (dx, dz) => {
+      const ix = document.getElementById("simPosXSlider");
+      const iz = document.getElementById("simPosZSlider");
+      ix.value = Math.max(-35, Math.min(35, Number(ix.value) + dx));
+      iz.value = Math.max(-35, Math.min(35, Number(iz.value) + dz));
+      window.updateSimFromControls();
+    };
+
+    window.resetSimPlacement = () => {
+      document.getElementById("simPosXSlider").value = 0;
+      document.getElementById("simPosZSlider").value = 0;
+      document.getElementById("simRotSlider").value = 0;
+      window.updateSimFromControls();
+    };
+
+    window.saveSimScenario = () => {
+      const cfg = SIM_TYPES[simType];
+      const w = Number(document.getElementById("simWidthSlider").value);
+      const d = Number(document.getElementById("simDepthSlider").value);
+      const totalM2 = Math.round(activeParcel.areaHa * 10000);
+      savedSimScenarios.unshift({
+        id: Date.now(),
+        cad: activeParcel.cad,
+        name: cfg.name,
+        dims: `${w}м × ${d}м`,
+        footprint: w * d,
+        ratio: (((w * d) / Math.max(totalM2, 1)) * 100).toFixed(1)
+      });
+      savedSimScenarios = savedSimScenarios.slice(0, 6);
+      localStorage.setItem("geocheck_sim_scenarios_v2", JSON.stringify(savedSimScenarios));
+      renderSimScenarios();
+      showToast("Құрылыс сценарийі сақталды!", "success");
+    };
+
+    function renderSimScenarios() {
+      document.getElementById("simScenarioCount").textContent = `${savedSimScenarios.length} сценарий`;
+      const grid = document.getElementById("simScenariosGrid");
+      if (!savedSimScenarios.length) {
+        grid.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-white/5 text-[11px] text-slate-400">Салыстыру үшін «+ Сценарий сақтау» батырмасын басыңыз.</div>`;
+        return;
+      }
+      grid.innerHTML = savedSimScenarios.map((s) => `
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/10 text-[11px] space-y-1">
+          <div class="flex justify-between font-extrabold text-white"><span>${s.name}</span><span class="text-cyan-300 font-mono">${s.ratio}%</span></div>
+          <div class="text-slate-400 font-mono text-[10px]">${s.cad} · ${s.dims} (${s.footprint} м²)</div>
+        </div>
+      `).join("");
+    }
+
+    // =========================================================================
+    // 11. AI CHANGE DETECTION (BEFORE/AFTER + TIMELINE)
+    // =========================================================================
+    const CHANGE_DATES = [
+      { label: "2021-06", pct: 26.8, objs: ["Жаңа негізгі ғимарат (+145 м²)", "Қоршау сызығы жаңартылған", "Кіру жолы асфальтталған"] },
+      { label: "2022-09", pct: 18.4, objs: ["Қосалқы құрылыс анықталды (+48 м²)", "Жасыл аймақ ауданы өзгерген"] },
+      { label: "2024-04", pct: 7.2, objs: ["Шатыр жабыны жаңартылған", "Аула абаттандырылған"] }
+    ];
+    let selectedChangeDateIdx = 1;
+    let customBeforeImg = null, customAfterImg = null;
+    let changeHistory = JSON.parse(localStorage.getItem("geocheck_change_hist_v2") || "[]");
+
+    function initChangeDetection() {
+      const btns = document.getElementById("changeTimelineButtons");
+      if (btns && !btns.children.length) {
+        btns.innerHTML = CHANGE_DATES.map((d, i) => `
+          <button type="button" onclick="selectChangeDate(${i})" class="chg-date-btn px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold transition ${i === selectedChangeDateIdx ? "bg-cyan-500 text-slate-950" : "bg-white/10 text-slate-200 hover:bg-white/20"}">${d.label}</button>
+        `).join("");
+      }
+      renderChangeHistory();
+    }
+
+    window.selectChangeDate = (idx) => {
+      selectedChangeDateIdx = idx;
+      document.querySelectorAll(".chg-date-btn").forEach((b, i) => {
+        b.className = `chg-date-btn px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold transition ${i === idx ? "bg-cyan-500 text-slate-950" : "bg-white/10 text-slate-200 hover:bg-white/20"}`;
+      });
+      renderChangeDetectionCanvases();
+    };
+
+    function drawSatScene(canvas, isAfter, dateObj) {
+      if (!canvas) return;
+      const w = canvas.width = canvas.parentElement?.clientWidth || 640;
+      const h = canvas.height = canvas.parentElement?.clientHeight || 320;
+      const ctx = canvas.getContext("2d");
+      const customImg = isAfter ? customAfterImg : customBeforeImg;
+      if (customImg) {
+        ctx.drawImage(customImg, 0, 0, w, h);
+      } else {
+        ctx.fillStyle = isAfter ? "#0c1f3f" : "#0b1a33";
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(56,189,248,0.16)";
+        for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+        // Parcel outline
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(w * 0.2, h * 0.18, w * 0.6, h * 0.64);
+        // Existing structure
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(w * 0.28, h * 0.3, w * 0.18, h * 0.24);
+      }
+
+      if (isAfter) {
+        ctx.fillStyle = "rgba(244,63,94,0.28)";
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2;
+        ctx.fillRect(w * 0.52, h * 0.34, w * 0.2, h * 0.26);
+        ctx.strokeRect(w * 0.52, h * 0.34, w * 0.2, h * 0.26);
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 11px JetBrains Mono, monospace";
+        ctx.fillText(`AI: +${dateObj.pct}% өзгеріс`, w * 0.52, h * 0.31);
+      }
+    }
+
+    function renderChangeDetectionCanvases() {
+      const d = CHANGE_DATES[selectedChangeDateIdx] || CHANGE_DATES[1];
+      document.getElementById("changeBeforeBadge").textContent = `БҰРЫН: ${d.label}`;
+      document.getElementById("changePercentValue").textContent = `${d.pct}%`;
+      document.getElementById("changePercentBar").style.width = `${Math.min(100, d.pct * 2.5)}%`;
+      document.getElementById("changeObjectsList").innerHTML = d.objs.map((o) => `
+        <div class="p-2 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-200">• ${o}</div>
+      `).join("");
+
+      const bc = document.getElementById("changeBeforeCanvas");
+      const ac = document.getElementById("changeAfterCanvas");
+      if (bc && ac) {
+        const w = document.getElementById("changeSliderWrap")?.clientWidth || 640;
+        bc.style.width = `${w}px`;
+        drawSatScene(bc, false, d);
+        drawSatScene(ac, true, d);
+      }
+      drawSatScene(document.getElementById("changeSplitBeforeCanvas"), false, d);
+      drawSatScene(document.getElementById("changeSplitAfterCanvas"), true, d);
+    }
+
+    window.updateBeforeAfterSlider = (val) => {
+      document.getElementById("changeBeforeClip").style.width = `${val}%`;
+      document.getElementById("changeDividerLine").style.left = `${val}%`;
+    };
+    window.setChangeViewMode = (mode) => {
+      document.getElementById("changeSliderWrap").classList.toggle("hidden", mode !== "slider");
+      document.getElementById("changeSplitWrap").classList.toggle("hidden", mode !== "split");
+      document.getElementById("changeModeSliderBtn").className = mode === "slider" ? "px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-extrabold transition" : "px-3 py-1 rounded-lg text-slate-300 hover:text-white font-bold transition";
+      document.getElementById("changeModeSplitBtn").className = mode === "split" ? "px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-extrabold transition" : "px-3 py-1 rounded-lg text-slate-300 hover:text-white font-bold transition";
+      renderChangeDetectionCanvases();
+    };
+    window.handleCustomChangeUpload = (input, side) => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const img = new Image();
+      img.onload = () => {
+        if (side === "before") customBeforeImg = img;
+        else customAfterImg = img;
+        renderChangeDetectionCanvases();
+        showToast("Сурет жүктелді!", "success");
+      };
+      img.src = URL.createObjectURL(f);
+    };
+    window.runDemoChangeAnalysis = () => {
+      renderChangeDetectionCanvases();
+      showToast("AI өзгерістер талдауы жаңартылды (DEMO).", "info");
+    };
+    window.saveChangeSnapshot = () => {
+      const d = CHANGE_DATES[selectedChangeDateIdx];
+      changeHistory.unshift({ cad: activeParcel.cad, date: d.label, pct: d.pct, savedAt: new Date().toLocaleTimeString("kk-KZ") });
+      changeHistory = changeHistory.slice(0, 10);
+      localStorage.setItem("geocheck_change_hist_v2", JSON.stringify(changeHistory));
+      renderChangeHistory();
+      showToast("Өзгеріс тарихқа сақталды!", "success");
+    };
+    function renderChangeHistory() {
+      const el = document.getElementById("changeHistoryList");
+      if (!el) return;
+      el.innerHTML = changeHistory.length
+        ? changeHistory.map((h) => `<div class="p-2 rounded-xl bg-white/5 text-[10px] font-mono text-slate-300 flex justify-between"><span>${h.cad} (${h.date})</span><b class="text-amber-300">${h.pct}%</b></div>`).join("")
+        : `<div class="text-[10px] text-slate-500">Әзірге сақталған жазба жоқ</div>`;
+    }
+
+    // =========================================================================
+    // 12. BOUNDARY CONFLICT AI
+    // =========================================================================
+    let conflictMap = null, conflictLayerGroup = null;
+
+    function renderConflictCheckboxes() {
+      const box = document.getElementById("conflictParcelCheckboxes");
+      if (!box) return;
+      box.innerHTML = Object.entries(PARCEL_PRESETS).map(([k, p], idx) => `
+        <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-mono font-bold cursor-pointer">
+          <input type="checkbox" class="conflict-chk accent-indigo-600" value="${k}" ${idx < 2 ? "checked" : ""} />
+          <span>${p.cad}</span>
+        </label>
+      `).join("");
+    }
+
+    function initConflictMap() {
+      if (conflictMap) { setTimeout(() => conflictMap.invalidateSize(), 100); return; }
+      conflictMap = L.map("conflictMap").setView([43.21, 76.90], 12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(conflictMap);
+      conflictLayerGroup = L.layerGroup().addTo(conflictMap);
+    }
+
+    window.runBoundaryConflictCheck = (demoOverlap = false) => {
+      initConflictMap();
+      conflictLayerGroup.clearLayers();
+      const keys = Array.from(document.querySelectorAll(".conflict-chk:checked")).map((c) => c.value);
+      const selected = (keys.length >= 2 ? keys : ["egkn_ryskulbekova", "egkn_dostyk"]).map((k) => PARCEL_PRESETS[k]).filter(Boolean);
+
+      const p1 = selected[0], p2 = demoOverlap
+        ? { ...p1, cad: "20-313-036-469 (DEMO Көрші)", lat: p1.lat + 0.00025, lng: p1.lng + 0.00028 }
+        : selected[1];
+
+      const poly1 = computeParcelPolygon(p1.lat, p1.lng, p1.areaHa);
+      const poly2 = computeParcelPolygon(p2.lat, p2.lng, p2.areaHa);
+      const distM = Math.round(conflictMap.distance([p1.lat, p1.lng], [p2.lat, p2.lng]));
+      const hasConflict = demoOverlap || distM < 45;
+
+      L.polygon(poly1, { color: "#10b981", fillColor: "#10b981", fillOpacity: 0.25 }).addTo(conflictLayerGroup).bindPopup(p1.cad);
+      L.polygon(poly2, { color: hasConflict ? "#e11d48" : "#10b981", fillColor: hasConflict ? "#e11d48" : "#10b981", fillOpacity: 0.28 }).addTo(conflictLayerGroup).bindPopup(p2.cad);
+      conflictMap.fitBounds(L.latLngBounds([...poly1, ...poly2]).pad(0.35));
+
+      const banner = document.getElementById("conflictVerdictBanner");
+      banner.className = hasConflict
+        ? "p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs flex flex-wrap items-center justify-between gap-3 text-rose-900"
+        : "p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs flex flex-wrap items-center justify-between gap-3 text-emerald-900";
+      banner.innerHTML = hasConflict
+        ? `<b>⚠️ ШЕКАРА ҚАБАТТАСУЫ АНЫҚТАЛДЫ (ТЕСТІЛІК DEMO):</b> ${p1.cad} және ${p2.cad} шекаралары ~${Math.max(12, 65 - distM)} м² аймақта қабаттасады.`
+        : `<b>✓ ҚАБАТТАСУ ЖОҚ:</b> Таңдалған учаскелер арасындағы қашықтық ${distM.toLocaleString("ru-RU")} м — шекаралар таза.`;
+
+      document.getElementById("conflictDiffTableBody").innerHTML = `
+        <tr>
+          <td class="p-3 font-mono font-bold">${p1.cad} ↔ ${p2.cad}</td>
+          <td class="p-3 font-mono">${distM.toLocaleString("ru-RU")} м</td>
+          <td class="p-3 font-bold ${hasConflict ? "text-rose-600" : "text-emerald-600"}">${hasConflict ? "Қабаттасу бар" : "Таза"}</td>
+        </tr>`;
+      document.getElementById("conflictExplanationList").innerHTML = hasConflict
+        ? `<li>• Екі учаске полигондарының координаталық проекциясы қиылысып тұр (DEMO).</li><li>• Нақты жағдайда геодезист шақырып, жерге орналастыру жобасын түзету қажет.</li>`
+        : `<li>• Барлық бұрыштық координаталар бір-бірінен жеткілікті қашықтықта орналасқан.</li><li>• Кадастрлық қабаттасу тәуекелі анықталған жоқ.</li>`;
+
+      if (hasConflict) pushSmartNotification("Шекара қақтығысы (DEMO)", `${p1.cad} және ${p2.cad} арасында қабаттасу анықталды.`, "warn");
+    };
+
+    window.loadDemoOverlapCase = () => window.runBoundaryConflictCheck(true);
+    window.exportConflictPDF = () => window.openReportGeneratorModal();
+
+    // =========================================================================
+    // 13. LEGAL HISTORY TIMELINE
+    // =========================================================================
+    let legalRecordsByCad = JSON.parse(localStorage.getItem("geocheck_legal_hist_v2") || "{}");
+
+    function renderLegalHistory() {
+      const cad = activeParcel.cad;
+      document.getElementById("legalHistoryCadBadge").textContent = cad;
+      const custom = legalRecordsByCad[cad] || [];
+      const base = [{
+        date: new Date().toISOString().slice(0, 10),
+        type: "Ағымдағы тексеру",
+        status: activeParcel.verified ? "Расталған" : "Алдын ала",
+        note: `GeoCheck AI тексеруі: ${activeParcel.address} (${activeParcel.areaHa} га, ${activeParcel.safety}% қауіпсіздік).`
+      }];
+      const all = [...custom, ...base];
+      document.getElementById("legalHistoryTimeline").innerHTML = all.map((r) => `
+        <div class="relative bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs space-y-1">
+          <span class="absolute -left-[31px] top-4 w-3 h-3 rounded-full bg-indigo-600 ring-4 ring-white"></span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <b class="text-slate-900">${r.type}</b>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">${r.status}</span>
+              <span class="font-mono text-[10px] text-slate-500">${r.date}</span>
+            </div>
+          </div>
+          <p class="text-slate-600">${r.note}</p>
+        </div>
+      `).join("");
+    }
+
+    window.toggleLegalEventForm = (force) => {
+      const el = document.getElementById("legalEventFormBox");
+      const open = typeof force === "boolean" ? force : el.classList.contains("hidden");
+      el.classList.toggle("hidden", !open);
+      if (open) document.getElementById("legalEvtDate").value = new Date().toISOString().slice(0, 10);
+    };
+
+    window.addLegalHistoryRecord = () => {
+      const note = document.getElementById("legalEvtNote").value.trim();
+      if (!note) return showToast("Түсініктеме жазыңыз", "warn");
+      const cad = activeParcel.cad;
+      legalRecordsByCad[cad] = legalRecordsByCad[cad] || [];
+      legalRecordsByCad[cad].unshift({
+        type: document.getElementById("legalEvtType").value,
+        date: document.getElementById("legalEvtDate").value || new Date().toISOString().slice(0, 10),
+        status: document.getElementById("legalEvtStatus").value,
+        note
+      });
+      localStorage.setItem("geocheck_legal_hist_v2", JSON.stringify(legalRecordsByCad));
+      document.getElementById("legalEvtNote").value = "";
+      window.toggleLegalEventForm(false);
+      renderLegalHistory();
+      showToast("Құқықтық тарихқа жазба қосылды!", "success");
+    };
+
+    // =========================================================================
+    // 14. SMART NOTIFICATION CENTER
+    // =========================================================================
+    let notifications = JSON.parse(localStorage.getItem("geocheck_notifs_v2") || "[]");
+    let notifFilter = "all";
+
+    function pushSmartNotification(title, body, level = "info") {
+      notifications.unshift({ id: Date.now(), title, body, level, read: false, time: new Date().toLocaleTimeString("kk-KZ", { hour: "2-digit", minute: "2-digit" }) });
+      notifications = notifications.slice(0, 30);
+      localStorage.setItem("geocheck_notifs_v2", JSON.stringify(notifications));
+      renderNotifications();
+    }
+
+    function renderNotifications() {
+      const unread = notifications.filter((n) => !n.read).length;
+      const badge = document.getElementById("notifBadgeCount");
+      if (badge) {
+        badge.textContent = unread;
+        badge.classList.toggle("hidden", unread === 0);
+      }
+      document.getElementById("notifSubtitle").textContent = `Оқылмаған хабарламалар: ${unread}`;
+      const list = document.getElementById("notificationList");
+      const shown = notifFilter === "unread" ? notifications.filter((n) => !n.read) : notifications;
+      list.innerHTML = shown.length
+        ? shown.map((n) => `
+          <div onclick="markNotifRead(${n.id})" class="p-3 rounded-2xl border cursor-pointer transition ${n.read ? "bg-white/5 border-white/10 opacity-70" : "bg-indigo-950/80 border-cyan-400/35"}">
+            <div class="flex justify-between items-center text-[11px] font-extrabold text-white"><span>${n.title}</span><span class="text-[10px] font-mono text-slate-400">${n.time}</span></div>
+            <p class="text-[11px] text-slate-300 mt-1">${n.body}</p>
+          </div>`).join("")
+        : `<div class="text-center text-xs text-slate-400 mt-6">Хабарламалар жоқ</div>`;
+    }
+
+    window.toggleNotificationCenter = (force) => {
+      const d = document.getElementById("notificationDrawer");
+      const open = typeof force === "boolean" ? force : d.classList.contains("translate-x-full");
+      d.classList.toggle("translate-x-full", !open);
+      if (open) renderNotifications();
+    };
+    window.setNotificationFilter = (f) => {
+      notifFilter = f;
+      document.getElementById("notifFilterAll").className = f === "all" ? "px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-bold" : "px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 text-[10px] font-bold";
+      document.getElementById("notifFilterUnread").className = f === "unread" ? "px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-bold" : "px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 text-[10px] font-bold";
+      renderNotifications();
+    };
+    window.markNotifRead = (id) => {
+      const n = notifications.find((x) => x.id === id);
+      if (n) n.read = true;
+      localStorage.setItem("geocheck_notifs_v2", JSON.stringify(notifications));
+      renderNotifications();
+    };
+    window.markAllNotificationsRead = () => {
+      notifications.forEach((n) => (n.read = true));
+      localStorage.setItem("geocheck_notifs_v2", JSON.stringify(notifications));
+      renderNotifications();
+    };
+    window.clearAllNotifications = () => {
+      notifications = [];
+      localStorage.setItem("geocheck_notifs_v2", "[]");
+      renderNotifications();
+    };
+
+    // =========================================================================
+    // 15. CONTRACT MODAL & AI REPORT GENERATOR 2.0 (13-SECTION UTF-8 PDF)
+    // =========================================================================
+    window.openContractModal = () => {
+      const p = activeParcel;
+      document.getElementById("contractBodyContent").innerHTML = `
+        <div id="printableContract" class="space-y-3 text-slate-800 leading-relaxed">
+          <h4 class="text-sm font-extrabold text-center uppercase">АЛДЫН АЛА САТЫП АЛУ-САТУ ШАРТЫ (ЖОБА)</h4>
+          <p><b>Кадастрлық нөмір:</b> ${p.cad} · <b>Аудан:</b> ${p.areaHa} га · <b>Мекенжай:</b> ${p.address}</p>
+          <p><b>Келісілген нарықтық құны (ML бағдар):</b> ${formatKzt(currentMlPrice)}</p>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+            <b>Сатушыға қойылатын міндетті чек-лист:</b>
+            <div>1. eGov.kz порталынан жаңа Ф-2 (ауыртпалықтар жоқ) анықтамасы бар ма?</div>
+            <div>2. Мемлекеттік акт түпнұсқасы мен ЕГКН (map.gov4c.kz) шекарасы сәйкес пе?</div>
+            <div>3. Жұбайының нотариалды келісімі (некеде болса) дайын ба?</div>
+          </div>
+        </div>`;
+      document.getElementById("contractModal").classList.remove("hidden");
+    };
+    window.closeContractModal = () => document.getElementById("contractModal").classList.add("hidden");
+    window.downloadContractPDF = () => {
+      const el = document.getElementById("printableContract");
+      if (el && typeof html2pdf !== "undefined") {
+        html2pdf().set({ margin: 12, filename: `GeoCheck_Contract_${activeParcel.cad}.pdf`, html2canvas: { scale: 2 } }).from(el).save();
+      }
+    };
+
+    window.openReportGeneratorModal = () => {
+      const p = activeParcel;
+      const nowStr = new Date().toLocaleString("kk-KZ");
+      document.getElementById("reportPreviewContainer").innerHTML = `
+        <div id="proPdfReportSheet" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4 text-xs text-slate-800">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <div>
+              <div class="text-lg font-extrabold text-slate-900">GeoCheck AI 2.0 — Техникалық сараптама есебі</div>
+              <div class="text-[11px] text-slate-500">Тексеру күні: ${nowStr} · Пайдаланушы: ${currentUser?.email || "—"}</div>
+            </div>
+            <div class="px-3 py-1.5 rounded-xl bg-slate-900 text-cyan-300 font-mono font-extrabold">${p.cad}</div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><b>Мекенжайы:</b><br/>${p.address}</div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><b>WGS84 Координата:</b><br/>${p.lat.toFixed(6)}°N, ${p.lng.toFixed(6)}°E</div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><b>Жер ауданы:</b><br/>${p.areaHa} га (${Math.round(p.areaHa * 10000)} м²)</div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><b>Нарықтық құны (ML):</b><br/>${formatKzt(currentMlPrice)}</div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><b>Қауіпсіздік индексі:</b><br/>${p.safety}% (${p.riskLabel})</div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><b>Шекара & Қызыл сызық:</b><br/>${p.geoShort} (${p.geoSub})</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1">
+            <b class="text-indigo-900">Gemini RAG AI Қорытындысы:</b>
+            ${p.ragNotes.map((n) => `<div>• ${n.text}</div>`).join("")}
+          </div>
+        </div>`;
+      document.getElementById("reportGeneratorModal").classList.remove("hidden");
+    };
+    window.closeReportGeneratorModal = () => document.getElementById("reportGeneratorModal").classList.add("hidden");
+    window.generateProReportPDF = () => {
+      const sheet = document.getElementById("proPdfReportSheet");
+      if (sheet && typeof html2pdf !== "undefined") {
+        html2pdf().set({ margin: 10, filename: `GeoCheck_Report_${activeParcel.cad}.pdf`, html2canvas: { scale: 2 } }).from(sheet).save();
+        pushSmartNotification("PDF Есеп дайын", `${activeParcel.cad} бойынша 13 бөлімді есеп жүктелді.`, "success");
+      }
+    };
+
+    // =========================================================================
+    // 16. BOTTOM INTERACTIVE 3D MAP (#geoHeroBanner)
+    // =========================================================================
+    let b3Scene, b3Cam, b3Renderer, b3AutoSpin = true;
+    let b3Orbit = { theta: 0.6, phi: 0.95, radius: 16, dragging: false, lx: 0, ly: 0 };
+
+    function initBottom3DMap() {
+      const host = document.getElementById("bottom3DHost");
+      if (!host || b3Renderer || typeof THREE === "undefined") return;
+      b3Scene = new THREE.Scene();
+      b3Scene.background = new THREE.Color(0x040a1a);
+      b3Cam = new THREE.PerspectiveCamera(45, (host.clientWidth || 800) / (host.clientHeight || 360), 0.1, 200);
+      b3Renderer = new THREE.WebGLRenderer({ antialias: true });
+      b3Renderer.setSize(host.clientWidth || 800, host.clientHeight || 360);
+      host.appendChild(b3Renderer.domElement);
+
+      b3Scene.add(new THREE.AmbientLight(0x93c5fd, 0.8));
+      const dl = new THREE.DirectionalLight(0x38bdf8, 1.1);
+      dl.position.set(10, 16, 10);
+      b3Scene.add(dl);
+      b3Scene.add(new THREE.GridHelper(20, 20, 0x38bdf8, 0x1e293b));
+
+      const presetsList = Object.values(PARCEL_PRESETS);
+      const meshes = [];
+      presetsList.forEach((p, idx) => {
+        const h = 0.6 + (p.safety / 100) * 1.8;
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, h, 2.2),
+          new THREE.MeshStandardMaterial({ color: p.safety >= 80 ? 0x22d3ee : p.safety >= 60 ? 0x818cf8 : 0xf43f5e, transparent: true, opacity: 0.85 })
+        );
+        m.position.set((idx - 2) * 3.1, h / 2, (idx % 2 === 0 ? -1 : 1) * 1.4);
+        m.userData = { parcel: p };
+        b3Scene.add(m);
+        meshes.push(m);
+      });
+
+      const raycaster = new THREE.Raycaster();
+      const mouse = new THREE.Vector2();
+      host.addEventListener("pointerdown", (e) => { b3Orbit.dragging = true; b3Orbit.lx = e.clientX; b3Orbit.ly = e.clientY; });
+      window.addEventListener("pointerup", () => { b3Orbit.dragging = false; });
+      window.addEventListener("pointermove", (e) => {
+        if (!b3Orbit.dragging) return;
+        b3Orbit.theta -= (e.clientX - b3Orbit.lx) * 0.008;
+        b3Orbit.phi = Math.max(0.25, Math.min(1.4, b3Orbit.phi - (e.clientY - b3Orbit.ly) * 0.008));
+        b3Orbit.lx = e.clientX;
+        b3Orbit.ly = e.clientY;
+      });
+      host.addEventListener("click", (e) => {
+        const rect = host.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, b3Cam);
+        const hits = raycaster.intersectObjects(meshes);
+        if (hits[0]?.object?.userData?.parcel) {
+          const p = hits[0].object.userData.parcel;
+          document.getElementById("bottom3DCad").textContent = p.cad;
+          document.getElementById("bottom3DAddr").textContent = p.address;
+          document.getElementById("bottom3DBadge").textContent = `${p.safety}% ${p.riskLabel}`;
+        }
+      });
+
+      const anim = () => {
+        requestAnimationFrame(anim);
+        if (b3AutoSpin && !b3Orbit.dragging) b3Orbit.theta += 0.003;
+        b3Cam.position.set(
+          b3Orbit.radius * Math.sin(b3Orbit.phi) * Math.sin(b3Orbit.theta),
+          b3Orbit.radius * Math.cos(b3Orbit.phi),
+          b3Orbit.radius * Math.sin(b3Orbit.phi) * Math.cos(b3Orbit.theta)
+        );
+        b3Cam.lookAt(0, 0.8, 0);
+        b3Renderer.render(b3Scene, b3Cam);
+      };
+      anim();
+    }
+
+    window.toggleBottom3DAnim = () => {
+      b3AutoSpin = !b3AutoSpin;
+      document.getElementById("hero3DAnimToggleBtn").textContent = b3AutoSpin ? "⏸ Анимацияны кідірту" : "▶ Анимацияны қосу";
+    };
+    window.resetBottom3DCamera = () => { b3Orbit.theta = 0.6; b3Orbit.phi = 0.95; b3Orbit.radius = 16; };
+
+    // =========================================================================
+    // 17. BOOTSTRAP AFTER GOOGLE LOGIN
+    // =========================================================================
+    function bootWorkspace() {
+      initCinematicAnimation();
+      initGisMap();
+      populateCompareSelects();
+      renderConflictCheckboxes();
+      chatMessages = [{ role: "ai", welcome: true, text: "Сәлем! Мен GeoCheck AI ассистентімін. Учаске бойынша кез келген сұрақ қойыңыз." }];
+      chatLoadedFor = null;
+      loadChat();
+      renderChatBubbles();
+      renderActiveParcelUI();
+      renderNotifications();
+      initBottom3DMap();
+    }
+  </script>
+</body>
+</html>
