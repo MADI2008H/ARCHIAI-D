@@ -1,576 +1,683 @@
-<div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <div>
-            <h2 className="text-3xl font-bold text-white mb-2">Талдау нәтижесі</h2>
-            <p className="text-slate-400 flex items-center gap-2 text-sm">
-              <FileText className="w-4 h-4" /> {data.fileName || 'Белгісіз файл'} 
-              {!isHistoryView && <span className="text-blue-400 ml-2">(Жаңа)</span>}
-              {isHistoryView && <span className="text-slate-500 ml-2">{new Date(data.createdAt).toLocaleDateString('kk-KZ')}</span>}
-            </p>
-          </div>
-          <div className="flex gap-3">
-            {!isHistoryView && (
-              <button 
-                onClick={saveToHistory}
-                disabled={isSaving || saveSuccess}
-                className={`px-5 py-2.5 rounded-lg font-medium transition-colors inline-flex items-center gap-2 shadow-sm ${saveSuccess ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/50' : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white'}`}
-              >
-                {saveSuccess ? <CheckCircle className="w-4 h-4" /> : <Save className="w-4 h-4 text-violet-400" />}
-                {saveSuccess ? 'Сақталды' : (isSaving ? 'Сақталуда...' : 'Тарихқа сақтау')}
-              </button>
-            )}
-            <button 
-              onClick={() => downloadReport(data)}
-              className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors inline-flex items-center gap-2 shadow-sm"
-            >
-              <Download className="w-4 h-4" /> Экспорт (.txt)
-            </button>
-          </div>
-        </div>
-
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-slate-800/50 backdrop-blur-sm border border-slate-700 p-6 rounded-2xl relative overflow-hidden">
-            <div className="absolute -right-4 -top-4 p-4 opacity-10"><Activity className="w-32 h-32 text-blue-500" /></div>
-            <div className="relative z-10">
-              <p className="text-slate-400 font-medium mb-1 flex items-center gap-2"><Maximize className="w-4 h-4" /> Есептелген қосынды</p>
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-4xl font-bold text-white">{data.calculatedTotal?.toFixed(1) || 0}</h3>
-                <span className="text-slate-500 font-semibold">ш.м.</span>
-              </div>
-              <p className="text-xs text-blue-400 mt-3 bg-blue-500/10 inline-block px-2 py-1 rounded">ЖИ таныған бөлмелер негізінде</p>
-            </div>
-          </div>
-
-          <div className="bg-slate-800/50 backdrop-blur-sm border border-slate-700 p-6 rounded-2xl relative overflow-hidden">
-             <div className="absolute -right-4 -top-4 p-4 opacity-10"><Building className="w-32 h-32 text-violet-500" /></div>
-            <div className="relative z-10">
-              <p className="text-slate-400 font-medium mb-1">Мәлімделген жалпы аудан</p>
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-4xl font-bold text-white">{data.statedTotal?.toFixed(1) || 0}</h3>
-                <span className="text-slate-500 font-semibold">ш.м.</span>
-              </div>
-              <p className="text-xs text-violet-400 mt-3 bg-violet-500/10 inline-block px-2 py-1 rounded">Сызба мөрінен/мәтінінен алынды</p>import React, { useState, useRef, useEffect } from 'react';
-import { UploadCloud, FileText, Activity, AlertTriangle, CheckCircle, Download, ChevronRight, Cpu, Building, Maximize, MousePointerClick, History as HistoryIcon, PlusSquare, LogOut, User, Save, Calendar } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
-import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, signOut, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, collection, addDoc, onSnapshot } from 'firebase/firestore';
-
-// --- FIREBASE INITIALIZATION ---
-const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'archiai-app';
-
-const CHART_COLORS = ['#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#f43f5e'];
-
-export default function ArchiAIDashboard() {
-  // Auth State
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-
-  // App State
-  const [activeTab, setActiveTab] = useState('new'); // 'new' or 'history'
-  const [historyData, setHistoryData] = useState([]);
-
-  // Analysis State
-  const [appState, setAppState] = useState('upload'); // 'upload', 'analyzing', 'results'
-  const [file, setFile] = useState(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState(null);
-  const [error, setError] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const fileInputRef = useRef(null);
-
-  // --- LOCAL STORAGE FALLBACK HELPER ---
-  const appendToLocalHistory = (dataToSave) => {
-    try {
-      const existing = JSON.parse(localStorage.getItem('archiai_history') || '[]');
-      const newItem = { id: Date.now().toString(), ...dataToSave };
-      const updated = [newItem, ...existing];
-      localStorage.setItem('archiai_history', JSON.stringify(updated));
-      setHistoryData(updated);
-      setSaveSuccess(true);
-    } catch (e) {
-      console.error("Local storage error:", e);
-    }
-  };
-
-  // --- 1. FIREBASE AUTH & LISTENERS ---
-  useEffect(() => {
-    const initAuth = async () => {
-      try {
-        await signInAnonymously(auth);
-      } catch (e) {
-        console.error("Auth init error:", e);
-      }
-    };
-    initAuth();
-
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthLoading(false);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Fetch History
-  useEffect(() => {
-    if (!user) return;
-    
-    // 1. Алдымен LocalStorage-тен оқу (Fallback)
-    try {
-      const local = JSON.parse(localStorage.getItem('archiai_history') || '[]');
-      if (local.length > 0) setHistoryData(local);
-    } catch(e) {}
-
-    // 2. Firebase Firestore-тан оқуға тырысу
-    const historyRef = collection(db, 'artifacts', appId, 'users', user.uid, 'analyses');
-    const unsubscribe = onSnapshot(historyRef, (snapshot) => {
-      const data = [];
-      snapshot.forEach(doc => data.push({ id: doc.id, ...doc.data() }));
-      data.sort((a, b) => b.createdAt - a.createdAt);
-      if (data.length > 0) setHistoryData(data);
-    }, (err) => {
-      console.warn("Firestore рұқсат бермеді немесе қате шықты. Local Storage қолданылады.", err.message);
-    });
-
-    return () => unsubscribe();
-  }, [user]);
-
-  const handleLogout = async () => {
-    await signOut(auth);
-    localStorage.removeItem('archiai_history'); // Жергілікті тарихты да тазалау
-    setHistoryData([]);
-    setAppState('upload');
-    setFile(null);
-    setAnalysisResult(null);
-    // Sign back in anonymously immediately to allow continued use
-    signInAnonymously(auth);
-  };
-
-  // --- FILE UPLOAD HANDLERS ---
-  const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true); };
-  const handleDragLeave = (e) => { e.preventDefault(); setIsDragging(false); };
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFileSelection(e.dataTransfer.files[0]);
-  };
-  const handleFileSelect = (e) => {
-    if (e.target.files && e.target.files[0]) handleFileSelection(e.target.files[0]);
-  };
-  const handleFileSelection = (selectedFile) => {
-    if (selectedFile) setFile(selectedFile);
-  };
-
-  // --- GEMINI AI INTEGRATION ---
-  const fileToBase64 = (file) => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = () => resolve(reader.result.split(',')[1]);
-    reader.onerror = error => reject(error);
-  });
-
-  const startAnalysis = async () => {
-    if (!file) return;
-    setAppState('analyzing');
-    setError('');
-
-    try {
-      const base64Image = await fileToBase64(file);
-      const prompt = `Сен кәсіби сәулетші-сарапшысың. Берілген сәулеттік жоспардың сызбасын (суретін) мұқият оқы. 
-Бөлмелердің атаулары мен аудандарын (ш.м. немесе m2) тап. Бөлмелердің ішкі аудандарының қосындысын есепте (calculatedTotal). Сызбада көрсетілген жалпы мәлімделген ауданды тап (statedTotal). Егер табылмаса, calculatedTotal мәнін қолдан. Айырмашылықты есепте (difference = calculatedTotal - statedTotal). 
-Соңында сәйкессіздіктердің себептерін (қабырғалар, балкон коэффициенттері, т.б.) түсіндіретін кәсіби қазақ тіліндегі сараптамалық мәтін жаз (analysisText).
-
-Қатаң түрде ТЕК осы JSON форматында жауап бер:
-{
-  "rooms": [{"name": "Бөлме атауы", "area": 0.0}],
-  "calculatedTotal": 0.0,
-  "statedTotal": 0.0,
-  "difference": 0.0,
-  "analysisText": "Сараптама мәтіні..."
-}`;
-
-      const payload = {
-        contents: [{
-          role: 'user',
-          parts: [
-            { text: prompt },
-            { inlineData: { mimeType: file.type || 'image/jpeg', data: base64Image } }
-          ]
-        }],
-        generationConfig: { responseMimeType: "application/json" }
-      };
-
-      const apiKey = ""; // API key is auto-injected by the environment
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      
-      const result = await response.json();
-      if (result.candidates && result.candidates[0].content.parts[0].text) {
-        const jsonText = result.candidates[0].content.parts[0].text;
-        const parsedResult = JSON.parse(jsonText);
-        setAnalysisResult({ ...parsedResult, fileName: file.name });
-        setAppState('results');
-        
-        // Автоматты түрде тарихқа сақтау қосылды (Auto-save)
-        if (user) {
-          const dataToSave = { ...parsedResult, fileName: file.name, createdAt: Date.now() };
-          try {
-            const historyRef = collection(db, 'artifacts', appId, 'users', user.uid, 'analyses');
-            await addDoc(historyRef, dataToSave);
-            setSaveSuccess(true); // Батырманы "Сақталды" деп өзгертеді
-          } catch (err) {
-            console.warn("Firebase-ке автоматты сақтау мүмкін болмады, браузер жадына сақталуда:", err.message);
-            appendToLocalHistory(dataToSave);
-          }
-        }
-      } else {
-        throw new Error("Invalid API response format");
-      }
-    } catch (err) {
-      console.error("Analysis Error:", err);
-      setError('Талдау барысында қате кетті. Суреттің сапасын тексеріп, қайта көріңіз.');
-      setAppState('upload');
-    }
-  };
-
-  // --- SAVE & EXPORT ---
-  const saveToHistory = async () => {
-    if (!user || !analysisResult || isSaving) return;
-    setIsSaving(true);
-    const dataToSave = { ...analysisResult, createdAt: Date.now() };
-    try {
-      const historyRef = collection(db, 'artifacts', appId, 'users', user.uid, 'analyses');
-      await addDoc(historyRef, dataToSave);
-      setSaveSuccess(true);
-    } catch (err) {
-      console.warn("Firebase-ке қолмен сақтау мүмкін болмады, браузер жадына сақталуда:", err.message);
-      appendToLocalHistory(dataToSave);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const downloadReport = (data) => {
-    if (!data) return;
-    const reportContent = `
-ArchiAI - Сәулеттік талдау есебі
-================================
-Файл: ${data.fileName || 'Жоспар'}
-Күні: ${new Date(data.createdAt || Date.now()).toLocaleString('kk-KZ')}
-
-ҚОРЫТЫНДЫ САНДЫҚ ДЕРЕКТЕР:
---------------------------------
-- Есептелген ішкі аудан: ${data.calculatedTotal} ш.м.
-- Мәлімделген жалпы аудан: ${data.statedTotal} ш.м.
-- Айырмашылық: ${data.difference} ш.м.
-
-БӨЛМЕЛЕР БОЙЫНША:
---------------------------------
-${data.rooms.map(room => `- ${room.name}: ${room.area} ш.м.`).join('\n')}
-
-ЖАСАНДЫ ИНТЕЛЛЕКТ САРАПТАМАСЫ:
---------------------------------
-${data.analysisText}
-    `;
-
-    const blob = new Blob([reportContent], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `ArchiAI_Есеп_${Date.now()}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  // --- RENDERERS ---
-
-  if (authLoading) {
-    return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-blue-500"><Activity className="w-8 h-8 animate-spin" /></div>;
+// api/gemini-chat.js (Vercel Serverless / Node.js Express handler)
+// .env ішінде: GEMINI_API_KEY=AIzaSy...
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const renderUploadState = () => (
-    <div className="max-w-3xl mx-auto mt-4 lg:mt-12 animate-in fade-in zoom-in-95 duration-500">
-      <div className="text-center mb-10">
-        <h2 className="text-3xl md:text-4xl font-bold text-white mb-4 tracking-tight">
-          Жаңа <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-violet-500">Талдау</span> бастау
-        </h2>
-        <p className="text-slate-400 text-lg">Сызбаңызды жүктеп, бөлме аудандары мен сәйкессіздіктерді автоматты түрде тексеріңіз.</p>
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({
+      error: "Серверде GEMINI_API_KEY бапталмаған (.env файлын тексеріңіз)."
+    });
+  }
+
+  const { contents, systemInstruction, generationConfig, stream = true } = req.body || {};
+  if (!Array.isArray(contents) || contents.length === 0) {
+    return res.status(400).json({ error: "contents массиві бос болмауы тиіс." });
+  }
+
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  let lastError = "Gemini API жауап бермеді";
+
+  for (const model of models) {
+    const endpoint = stream
+      ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+      : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    try {
+      const upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system_instruction: systemInstruction,
+          contents,
+          generationConfig: generationConfig || {
+            temperature: 0.35,
+            topP: 0.9,
+            maxOutputTokens: 1400
+          }
+        })
+      });
+
+      if (!upstream.ok) {
+        const errJson = await upstream.json().catch(() => ({}));
+        lastError = errJson?.error?.message || `HTTP ${upstream.status}`;
+        if (upstream.status === 404) continue; // келесі модельге өту
+        return res.status(upstream.status).json({ error: lastError, model });
+      }
+
+      if (stream) {
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("Connection", "keep-alive");
+
+        const reader = upstream.body.getReader();
+        const decoder = new TextDecoder();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(decoder.decode(value, { stream: true }));
+        }<!-- GEMINI API & BACKEND PROXY SETTINGS MODAL -->
+  <div id="apiKeyModal" class="hidden fixed inset-0 z-[125] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">🔑 Gemini AI & Backend баптауы</h3>
+        <button type="button" onclick="closeApiKeyModal()" class="text-slate-400 hover:text-slate-700 p-1">✕</button>
       </div>
-
-      <div 
-        className={`relative group border-2 border-dashed rounded-3xl p-12 text-center transition-all duration-300 ease-in-out
-          ${isDragging ? 'border-blue-500 bg-blue-500/10 scale-105' : 'border-slate-700 bg-slate-800/50 hover:border-blue-500/50 hover:bg-slate-800/80'}
-          ${file ? 'border-green-500/50 bg-green-500/5' : ''}
-        `}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" accept="image/*,.pdf" />
-        
-        {!file ? (
-          <div className="flex flex-col items-center justify-center space-y-4">
-            <div className="w-20 h-20 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shadow-inner group-hover:scale-110 transition-transform duration-300">
-              <UploadCloud className="w-10 h-10 text-blue-400" />
-            </div>
-            <div>
-              <p className="text-xl font-medium text-slate-200">Файлды осында сүйреп әкеліңіз</p>
-              <p className="text-slate-500 mt-2 text-sm">немесе компьютерден таңдау үшін басыңыз (PNG, JPG)</p>
-            </div>
-            <button onClick={() => fileInputRef.current.click()} className="mt-6 px-6 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-medium transition-colors inline-flex items-center gap-2 shadow-md">
-              <MousePointerClick className="w-5 h-5" /> Файлды таңдау
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center space-y-6">
-            <div className="w-20 h-20 rounded-full bg-green-900/30 flex items-center justify-center border border-green-500/30">
-              <FileText className="w-10 h-10 text-green-400" />
-            </div>
-            <div className="text-center">
-              <p className="text-xl font-medium text-green-400 mb-1">Файл дайын!</p>
-              <p className="text-slate-300 font-mono text-sm bg-slate-900 py-1.5 px-4 rounded-lg border border-slate-800">{file.name}</p>
-            </div>
-            
-            <div className="flex gap-4 w-full max-w-md mt-4">
-              <button onClick={() => setFile(null)} className="flex-1 px-6 py-3 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 font-medium transition-colors">
-                Болдырмау
-              </button>
-              <button onClick={startAnalysis} className="flex-[2] px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white font-bold transition-all shadow-lg shadow-blue-500/25 inline-flex items-center justify-center gap-2 group">
-                <Cpu className="w-5 h-5 group-hover:rotate-12 transition-transform" /> Талдауды бастау
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-      {error && <p className="text-rose-400 text-center mt-6 bg-rose-500/10 py-2 rounded-lg">{error}</p>}
-    </div>
-  );
-
-  const renderAnalyzingState = () => (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-8 animate-in fade-in">
-      <div className="relative">
-        <div className="absolute inset-0 bg-blue-500 blur-[60px] opacity-20 rounded-full animate-pulse"></div>
-        <div className="w-32 h-32 relative flex items-center justify-center">
-          <svg className="animate-spin text-blue-500 w-full h-full" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-          <Cpu className="absolute w-12 h-12 text-violet-400 animate-pulse" />
-        </div>
-      </div>
-      <div className="text-center space-y-2">
-        <h3 className="text-2xl font-bold text-white tracking-wide">Gemini AI сызбаны оқуда...</h3>
-        <p className="text-slate-400 text-lg flex items-center gap-2 justify-center">
-          Бөлмелерді тану және аудандарды есептеу <span className="flex gap-1"><span className="animate-bounce delay-75">.</span><span className="animate-bounce delay-150">.</span><span className="animate-bounce delay-300">.</span></span>
-        </p>
-      </div>
-    </div>
-  );
-
-  const renderAnalysisView = (data, isHistoryView = false) => {
-    if (!data) return null;
-    const diffColor = data.difference === 0 ? 'emerald' : 'rose';
-
-    return (
-      <div className="max-w-6xl mx-auto mt-4 animate-in fade-in slide-in-from-bottom-8 duration-700">
-        
-        {/* Header Actions */}
-            </div>
-          </div>
-
-          <div className={`bg-slate-800/50 backdrop-blur-sm border border-${diffColor}-900/50 p-6 rounded-2xl relative overflow-hidden`}>
-            <div className="absolute -right-4 -top-4 p-4 opacity-10">
-              {data.difference === 0 ? <CheckCircle className={`w-32 h-32 text-${diffColor}-500`} /> : <AlertTriangle className={`w-32 h-32 text-${diffColor}-500`} />}
-            </div>
-            <div className="relative z-10">
-              <p className="text-slate-400 font-medium mb-1">Айырмашылық</p>
-              <div className="flex items-baseline gap-2">
-                <h3 className={`text-4xl font-bold text-${diffColor}-400`}>
-                  {data.difference > 0 ? '+' : ''}{data.difference?.toFixed(1) || 0}
-                </h3>
-                <span className="text-slate-500 font-semibold">ш.м.</span>
-              </div>
-              <p className={`text-xs mt-3 inline-block px-2 py-1 rounded text-${diffColor}-300 bg-${diffColor}-500/10`}>
-                {data.difference === 0 ? 'Сәйкестік расталды' : 'Назар аударуды қажет етеді'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Details Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Chart */}
-          <div className="bg-slate-800/30 border border-slate-700/50 p-6 rounded-2xl flex flex-col">
-            <h3 className="text-xl font-semibold text-white mb-6">Бөлмелердің таралуы</h3>
-            <div className="flex-grow w-full h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.rooms || []} margin={{ top: 5, right: 30, left: -20, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                  <XAxis dataKey="name" stroke="#94a3b8" tick={{fill: '#94a3b8', fontSize: 12}} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#94a3b8" tick={{fill: '#94a3b8'}} axisLine={false} tickLine={false} />
-                  <Tooltip cursor={{fill: '#334155', opacity: 0.4}} contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #475569', borderRadius: '8px', color: '#fff' }} />
-                  <Bar dataKey="area" name="Ауданы (ш.м.)" radius={[4, 4, 0, 0]}>
-                    {(data.rooms || []).map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* AI Report */}
-          <div className="bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700 p-6 rounded-2xl flex flex-col relative overflow-hidden">
-            <div className="absolute -top-24 -right-24 w-64 h-64 bg-blue-600/10 rounded-full blur-3xl"></div>
-            <div className="flex items-center gap-3 mb-4 relative z-10">
-              <div className="p-2 bg-blue-500/20 rounded-lg border border-blue-500/30">
-                <Cpu className="w-6 h-6 text-blue-400" />
-              </div>
-              <div>
-                <h3 className="text-xl font-semibold text-white">ЖИ Сараптамасы</h3>
-                <p className="text-sm text-slate-400">Сәйкессіздік себептерін талдау (Gemini)</p>
-              </div>
-            </div>
-            <div className="flex-grow bg-slate-950/50 rounded-xl p-5 border border-slate-800 overflow-y-auto text-slate-300 leading-relaxed text-sm shadow-inner relative z-10 whitespace-pre-wrap">
-              {data.analysisText}
-            </div>
-          </div>
-        </div>
-        
-        {!isHistoryView && (
-          <div className="mt-8 flex justify-center pb-12">
-            <button onClick={() => { setAppState('upload'); setFile(null); setAnalysisResult(null); }} className="text-slate-400 hover:text-white flex items-center gap-2 transition-colors pb-1 border-b border-transparent hover:border-white">
-              Жаңа файл жүктеу <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderHistoryState = () => (
-    <div className="max-w-6xl mx-auto mt-4 animate-in fade-in">
-      <div className="flex items-center justify-between mb-8">
-        <h2 className="text-3xl font-bold text-white">Менің тарихым</h2>
-        <span className="bg-slate-800 text-slate-300 px-3 py-1 rounded-full text-sm border border-slate-700">Барлығы: {historyData.length}</span>
-      </div>
-
-      {historyData.length === 0 ? (
-        <div className="text-center py-20 bg-slate-800/30 rounded-3xl border border-slate-700/50">
-          <HistoryIcon className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-          <h3 className="text-xl font-medium text-slate-300 mb-2">Тарих бос</h3>
-          <p className="text-slate-500 mb-6">Сіз әлі ешқандай жоспарды талдамадыңыз немесе сақтамадыңыз.</p>
-          <button 
-            onClick={() => setActiveTab('new')}
-            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors inline-flex items-center gap-2"
-          >
-            <PlusSquare className="w-5 h-5" /> Жаңа талдау
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {historyData.map((item) => (
-            <div key={item.id} className="bg-slate-800/50 border border-slate-700 p-5 rounded-2xl hover:border-blue-500/50 transition-colors group cursor-pointer" onClick={() => { setAnalysisResult(item); setAppState('results'); setActiveTab('new'); }}>
-              <div className="flex items-start justify-between mb-4">
-                <div className="p-2.5 bg-slate-900 rounded-xl border border-slate-700 group-hover:border-blue-500/30 transition-colors">
-                  <FileText className="w-6 h-6 text-blue-400" />
-                </div>
-                <div className="text-right">
-                  <span className="text-xs text-slate-500 flex items-center justify-end gap-1"><Calendar className="w-3 h-3" /> {new Date(item.createdAt).toLocaleDateString()}</span>
-                </div>
-              </div>
-              <h4 className="text-lg font-medium text-white mb-1 truncate" title={item.fileName}>{item.fileName || 'Сызба'}</h4>
-              
-              <div className="flex justify-between items-end mt-4 pt-4 border-t border-slate-700/50">
-                <div>
-                  <p className="text-xs text-slate-500 mb-1">Айырмашылық</p>
-                  <span className={`text-sm font-bold ${item.difference === 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {item.difference > 0 ? '+' : ''}{item.difference?.toFixed(1)} ш.м.
-                  </span>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-500 mb-1 text-right">Бөлмелер</p>
-                  <span className="text-sm text-slate-300 font-medium float-right">{item.rooms?.length || 0}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen bg-slate-950 font-sans text-slate-200 selection:bg-blue-500/30 flex flex-col md:flex-row">
-      
-      {/* Sidebar Navigation */}
-      <aside className="w-full md:w-64 bg-slate-900/50 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between p-4 md:h-screen sticky top-0 z-50">
+      <p class="text-xs text-slate-600 leading-relaxed">
+        Қауіпсіз жұмыс үшін серверлік прокси (<code>/api/gemini-chat</code>) қолданылады. Локалды тестілеу үшін ғана уақытша сессия кілтін (<code>sessionStorage</code>) енгізуге болады — кодқа ашық жазылмайды.
+      </p>
+      <div class="space-y-2.5 text-xs">
         <div>
-          <div className="flex items-center gap-3 mb-8 px-2 mt-2">
-            <div className="bg-gradient-to-tr from-blue-600 to-violet-600 p-2 rounded-xl shadow-lg shadow-blue-500/20">
-              <Building className="w-6 h-6 text-white" />
-            </div>
-            <span className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">
-              ArchiAI
-            </span>
-          </div>
-
-          <nav className="space-y-2 flex flex-row md:flex-col overflow-x-auto md:overflow-visible">
-            <button 
-              onClick={() => { setActiveTab('new'); if(appState === 'results' && !analysisResult?.id) setAppState('results'); else setAppState('upload'); setAnalysisResult(null); }}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-colors font-medium whitespace-nowrap ${activeTab === 'new' ? 'bg-blue-600/10 text-blue-400 border border-blue-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
-            >
-              <PlusSquare className="w-5 h-5" /> Жаңа талдау
-            </button>
-            <button 
-              onClick={() => setActiveTab('history')}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-colors font-medium whitespace-nowrap ${activeTab === 'history' ? 'bg-violet-600/10 text-violet-400 border border-violet-500/20' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
-            >
-              <HistoryIcon className="w-5 h-5" /> Менің тарихым
-            </button>
-          </nav>
+          <label for="aiBackendUrlInput" class="font-bold text-slate-700 block mb-1">Backend Proxy URL (ұсынылады)</label>
+          <input id="aiBackendUrlInput" type="text" placeholder="/api/gemini-chat" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono outline-none focus:border-indigo-600" />
         </div>
-
-        <div className="mt-4 md:mt-0 pt-4 border-t border-slate-800">
-          <div className="flex items-center gap-3 px-2 mb-4">
-            <div className="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300">
-              <User className="w-5 h-5" />
-            </div>
-            <div className="overflow-hidden">
-              <p className="text-sm font-medium text-white truncate">Қонақ (Анонимді)</p>
-              <p className="text-xs text-slate-500 truncate">Профиль</p>
-            </div>
-          </div>
-          <button 
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-slate-400 hover:bg-rose-500/10 hover:text-rose-400 transition-colors font-medium"
-          >
-            <LogOut className="w-5 h-5" /> Тарихты тазалау
-          </button>
+        <div>
+          <label for="geminiApiKeyInput" class="font-bold text-slate-700 block mb-1">Уақытша Gemini API кілті (тек локалды тест үшін)</label>
+          <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy... (бос қалдырсаңыз, Backend қолданылады)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-mono outline-none focus:border-indigo-600" />
         </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto p-4 md:p-8">
-        {activeTab === 'new' && (
-          <>
-            {appState === 'upload' && renderUploadState()}  {appState === 'analyzing' && renderAnalyzingState()}
-            {appState === 'results' && renderAnalysisView(analysisResult, !!analysisResult?.id)}
-          </>
-        )}
-        {activeTab === 'history' && renderHistoryState()}
-      </main>
+      </div>
+      <div class="flex justify-between items-center pt-2">
+        <button type="button" onclick="clearGeminiApiKey()" class="text-xs font-bold text-rose-600 hover:underline">Кілтті өшіру</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeApiKeyModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600">Жабу</button>
+          <button type="button" onclick="saveGeminiApiKey()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Сақтау</button>
+        </div>
+      </div>
     </div>
-  );
+  </div><div class="flex items-center gap-1">
+        <button type="button" onclick="clearChatHistory()" class="text-[10px] px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-bold" title="Жаңа диалог бастау">↺ Жаңа</button>
+        <button type="button" onclick="openApiKeyModal()" class="text-[10px] px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-cyan-300 font-bold">🔑 API</button>
+        <button type="button" onclick="toggleChatWidget(false)" class="p-1 text-slate-400 hover:text-white">✕</button>
+      </div>lastConflictResult = {
+        checkedAt: new Date().toLocaleString("kk-KZ"),
+        parcelA: p1.cad,
+        parcelB: p2.cad,
+        distanceM: distM,
+        hasConflict,
+        overlapApproxM2: hasConflict ? Math.max(12, 65 - distM) : 0,
+        isDemo: Boolean(demoOverlap)
+      };// =========================================================================
+    // 7B. RESTORED GEOCHECK AI ASSISTANT (REAL GEMINI API + STREAMING + MEMORY + RAG)
+    // =========================================================================
+    const GEOCHECK_RAG_KB = [
+      {
+        id: "KB-PLATFORM",
+        title: "GeoCheck AI 2.0 платформасы",
+        keywords: ["geocheck", "геочек", "деген не", "что такое", "платформа", "жүйе", "мүмкіндік", "функция"],
+        content: "GeoCheck AI 2.0 — Қазақстандағы (әсіресе Алматы қаласы бойынша) жер учаскелерін кешенді тексеруге арналған веб-платформа. Ол Leaflet GIS картасын, ЕГКН (map.gov4c.kz) үйлестіруін, ML нарықтық бағалауды, Digital Twin 3D цифрлық егізін, 3D Құрылыс симуляторын, AI Change Detection, Boundary Conflict AI, Құқықтық тарихты және Gemini RAG ассистентін біріктіреді. Алдын ала аналитикалық тексеру береді және мемлекеттік органдардың ресми қорытындысын алмастырмайды."
+      },
+      {
+        id: "KB-CADASTRE",
+        title: "Кадастрлық нөмір және формат",
+        keywords: ["кадастр", "нөмір", "номер", "не үшін", "зачем", "формат", "20-313", "егкн", "gov4c"],
+        content: "Кадастрлық нөмір (мысалы, 20-313-036-468) — ҚР аумағындағы әрбір жер учаскесіне берілетін бірегей 12 таңбалы мемлекеттік сәйкестендіру коды (облыс/қала коды — аудан коды — есептік квартал — учаске нөмірі). Алматы қаласының коды — 20 (аудандар: Алмалы 20-311, Әуезов 20-312, Бостандық 20-313, Жетісу 20-314, Медеу 20-315, Түрксіб 20-316, Алатау 20-317, Наурызбай 20-318). Ол учаскені ЕГКН (map.gov4c.kz) базасынан іздеу, шекараны, құқық иесін, нысаналы мақсатын және ауыртпалықтарды (eGov Ф-2) тексеру үшін қажет."
+      },
+      {
+        id: "KB-AREA",
+        title: "Жер учаскесінің ауданын анықтау",
+        keywords: ["аудан", "площадь", "қалай анықталады", "как определяется", "сотық", "гектар", "м2", "геодез", "wgs84"],
+        content: "Жер учаскесінің нақты ауданы жерге орналастыру (геодезиялық) өлшеулері нәтижесінде бұрыштық шекара нүктелерінің координаталары (WGS84 / EPSG:4326 немесе жергілікті СК) бойынша полигон ауданын есептеу арқылы анықталады және Мемлекеттік актіде (АИС ГЗК / ЕГКН) гектармен (1 га = 100 сотық = 10 000 м²) тіркеледі. GeoCheck AI жүйесінде аудан енгізілген гектар мәні мен полигон проекциясы негізінде сотыққа және шаршы метрге автоматты түрлендіріледі."
+      },
+      {
+        id: "KB-DIGITAL-TWIN",
+        title: "Digital Twin 3D модулі",
+        keywords: ["digital twin", "цифрлық егіз", "цифровой двойник", "3d", "бедер", "рельеф", "модель", "бұрыш"],
+        content: "Digital Twin 3D модулі Three.js негізінде таңдалған учаскенің 3D моделін құрастырады: 360° айналдыру, 2D/3D көріністерін ауыстыру, Алматы рельефінің DEM бағдарлық биіктігі мен еңісін көрсету, 4 шекара нүктесінің (P1–P4) WGS84 координаталарын жеке тексеру және қабаттарды (жер бедері, координат торы, биіктік деңгейлері, қызыл сызық/шектеу аймағы) басқару мүмкіндігі бар."
+      },
+      {
+        id: "KB-SIMULATOR",
+        title: "3D Құрылыс Симуляторы",
+        keywords: ["симулятор", "құрылыс", "строительств", "ғимарат", "здание", "үй", "дом", "бос аумақ", "сценарий"],
+        content: "3D Құрылыс Симуляторы учаске аумағына 5 түрлі виртуалды нысанды (1 қабатты үй, 2 қабатты үй, 3 қабатты ғимарат, кеңсе, коммерциялық нысан) орналастырып, енін, ұзындығын, бұрылу бұрышын (0–360°) және X/Z орнын реттеуге мүмкіндік береді. Жүйе ғимарат ізін (м²), жалпы пайдалы ауданды, бос қалған аумақты, жерді пайдалану пайызын есептейді, шекарадан шығып кетсе ескерту береді және сценарийлерді сақтап салыстырады."
+      },
+      {
+        id: "KB-RAG",
+        title: "RAG (Retrieval-Augmented Generation) жүйесі",
+        keywords: ["rag", "раг", "қалай жұмыс істейді", "как работает", "дереккөз", "база"],
+        content: "GeoCheck AI-дағы RAG жүйесі 3 кезеңмен жұмыс істейді: 1) Іздеу (Retrieval) — пайдаланушы сұрағы мен диалог контексті бойынша ішкі заңнамалық-нормативтік базадан, таңдалған/аталған кадастрлық учаскеден және белсенді модульдердің (GIS, Digital Twin, Simulator, Conflict AI, Legal History, Change Detection) нақты деректерін жинайды; 2) Контекстті толықтыру (Augmentation) — табылған фактілер мен дереккөздерді Gemini жүйелік нұсқаулығына береді; 3) Генерация (Generation) — Gemini тек сол нақты деректерге сүйеніп жауап береді, ал дерек жоқ болса оны ойдан шығармай хабарлайды."
+      },
+      {
+        id: "KB-LAW",
+        title: "ҚР Жер кодексі және СНиП нормативтері",
+        keywords: ["заң", "кодекс", "снип", "қнже", "қызыл сызық", "красная линия", "лэп", "апз", "ф-2", "egov", "сейсмик"],
+        content: "ҚР Жер кодексінің 43-бабы жер учаскесіне құқық беру және нысаналы мақсатты сақтау тәртібін, ал 76-бабы ауыртпалықтар мен сервитуттарды реттейді. СНиП РК 3.01-01-2008 бойынша ғимаратты қызыл сызықтан кемінде 3 м шегіндіріп салу талап етіледі. Алматы — 9 балдық сейсмикалық аймақ. Сатып алу алдында міндетті түрде eGov.kz-тен Ф-2 (ауыртпалықтар жоқ) анықтамасын, ЕГКН шекарасын және құрылыс үшін АПЗ (сәулет-жоспарлау тапсырмасын) тексеру қажет."
+      }
+    ];
+
+    let isAiStreaming = false;
+    let aiAbortController = null;
+
+    function getChatStorageKey() {
+      return currentUser?.uid ? `geocheck_chat_v2_${currentUser.uid}` : "geocheck_chat_v2_guest";
+    }
+
+    function getBackendUrl() {
+      return (localStorage.getItem("geocheck_ai_backend_url") || "/api/gemini-chat").trim();
+    }
+
+    function saveChatToStorage() {
+      try {
+        const clean = chatMessages.filter((m) => !m.isLoading).slice(-40);
+        localStorage.setItem(getChatStorageKey(), JSON.stringify(clean));
+      } catch {}
+    }
+
+    function loadChatHistory() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(getChatStorageKey()) || "[]");
+        if (Array.isArray(saved) && saved.length > 0) {
+          chatMessages = saved;
+          renderChatBubbles();
+          return;
+        }
+      } catch {}
+      window.clearChatHistory(false);
+    }
+
+    window.openApiKeyModal = () => {
+      const keyInp = document.getElementById("geminiApiKeyInput");
+      const urlInp = document.getElementById("aiBackendUrlInput");
+      if (keyInp) keyInp.value = sessionStorage.getItem("geocheck_gemini_key") || "";
+      if (urlInp) urlInp.value = getBackendUrl();
+      document.getElementById("apiKeyModal").classList.remove("hidden");
+    };
+    window.closeApiKeyModal = () => document.getElementById("apiKeyModal").classList.add("hidden");
+
+    window.saveGeminiApiKey = () => {
+      const key = (document.getElementById("geminiApiKeyInput")?.value || "").trim();
+      const url = (document.getElementById("aiBackendUrlInput")?.value || "/api/gemini-chat").trim();
+      if (key) sessionStorage.setItem("geocheck_gemini_key", key);
+      else sessionStorage.removeItem("geocheck_gemini_key");
+      localStorage.setItem("geocheck_ai_backend_url", url || "/api/gemini-chat");
+      window.closeApiKeyModal();
+      showToast(key ? "Gemini API сессия кілті сақталды." : `Backend прокси сақталды: ${url}`, "success");
+    };
+
+    window.clearGeminiApiKey = () => {
+      sessionStorage.removeItem("geocheck_gemini_key");
+      const keyInp = document.getElementById("geminiApiKeyInput");
+      if (keyInp) keyInp.value = "";
+      showToast("Сессия кілті өшірілді. Сұраныстар Backend Proxy арқылы жіберіледі.", "info");
+    };
+
+    window.toggleChatWidget = (force) => {
+      const w = document.getElementById("floatingChatWidget");
+      if (!w) return;
+      const open = typeof force === "boolean" ? force : w.classList.contains("hidden");
+      w.classList.toggle("hidden", !open);
+      if (open) {
+        renderChatBubbles();
+        setTimeout(() => document.getElementById("floatingChatInput")?.focus(), 80);
+      }
+    };
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatMarkdownSafe(text) {
+      let safe = escapeHtml(text);
+      safe = safe.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-200/80 font-mono text-[11px]">$1</code>');
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+      safe = safe.replace(/(^|\n)[*-]\s+(.+)/g, '$1<span class="block pl-2">• $2</span>');
+      safe = safe.replace(/\n/g, "<br/>");
+      return safe;
+    }
+
+    function renderChatBubbles() {
+      const html = chatMessages.map((m, idx) => {
+        if (m.role === "user") {
+          return `
+            <div class="flex justify-end">
+              <div class="max-w-[85%] px-3.5 py-2.5 rounded-2xl bg-indigo-600 text-white leading-relaxed whitespace-pre-wrap">${escapeHtml(m.text)}</div>
+            </div>`;
+        }
+        if (m.isLoading) {
+          return `
+            <div class="flex justify-start">
+              <div class="max-w-[85%] px-3.5 py-2.5 rounded-2xl bg-white border border-indigo-200 text-slate-600 flex items-center gap-2">
+                <span class="inline-flex gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce" style="animation-delay:0.15s"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce" style="animation-delay:0.3s"></span>
+                </span>
+                <span class="text-[11px] font-semibold">Gemini RAG талдауда...</span>
+              </div>
+            </div>`;
+        }
+        if (m.isError) {
+          return `
+            <div class="flex justify-start">
+              <div class="max-w-[90%] p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 space-y-2 leading-relaxed">
+                <div class="font-extrabold text-[11px] text-rose-700">⚠️ AI API байланыс қатесі</div>
+                <div>${formatMarkdownSafe(m.text)}</div>
+                <div class="flex flex-wrap gap-1.5 pt-1">
+                  <button type="button" onclick="retryLastAiMessage(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold transition">🔄 Қайталап көру</button>
+                  <button type="button" onclick="openApiKeyModal()" class="px-2.5 py-1 rounded-lg bg-white border border-rose-300 hover:bg-rose-100 text-rose-800 text-[10px] font-bold transition">🔑 API / Backend баптау</button>
+                </div>
+              </div>
+            </div>`;
+        }
+        const sourcesHtml = Array.isArray(m.sources) && m.sources.length
+          ? `<div class="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap gap-1">${m.sources.map((s) => `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold">${escapeHtml(s)}</span>`).join("")}</div>`
+          : "";
+        return `
+          <div class="flex justify-start">
+            <div class="max-w-[88%] px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-800 leading-relaxed">
+              <div>${formatMarkdownSafe(m.text)}</div>
+              ${sourcesHtml}
+            </div>
+          </div>`;
+      }).join("");
+
+      ["embeddedChatMessages", "floatingChatMessages"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.innerHTML = html;
+          el.scrollTop = el.scrollHeight;
+        }
+      });
+    }
+
+    function collectLiveModulesSnapshot() {
+      const p = activeParcel;
+      const dInfo = ALMATY_DISTRICTS[p.district] || ALMATY_DISTRICTS["Алматы қ., Бостандық ауданы (20-313)"];
+      const totalM2 = Math.round(p.areaHa * 10000);
+
+      // Construction Simulator live values
+      const simW = Number(document.getElementById("simWidthSlider")?.value || 12);
+      const simD = Number(document.getElementById("simDepthSlider")?.value || 10);
+      const simRot = Number(document.getElementById("simRotSlider")?.value || 0);
+      const simCfg = SIM_TYPES[simType] || SIM_TYPES.house1;
+      const simFoot = simW * simD;
+      const simFree = Math.max(0, totalM2 - simFoot);
+      const simRatio = ((simFoot / Math.max(totalM2, 1)) * 100).toFixed(1);
+      const simOutOfBounds = !document.getElementById("simBoundaryAlertOverlay")?.classList.contains("hidden");
+
+      // Change Detection live values
+      const chgDate = CHANGE_DATES[selectedChangeDateIdx] || CHANGE_DATES[1];
+
+      // Legal History records
+      const legalRecs = legalRecordsByCad[p.cad] || [];
+
+      return {
+        activeParcel: {
+          cad: p.cad,
+          address: p.address,
+          district: p.district,
+          areaHa: p.areaHa,
+          areaSotka: Number((p.areaHa * 100).toFixed(1)),
+          areaM2: totalM2,
+          purpose: p.purpose,
+          egknPurpose: p.egknPurpose,
+          category: p.category,
+          ownerType: p.ownerType,
+          coordsWGS84: `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`,
+          safetyPercent: p.safety,
+          riskLabel: p.riskLabel,
+          redLineStatus: p.geoShort,
+          redLineMeters: p.redLineMeters,
+          geoNote: p.geoSub,
+          verifiedSource: p.trustText,
+          mlPriceKzt: formatKzt(currentMlPrice),
+          aqi: dInfo.aqiText,
+          elevationM: dInfo.elev,
+          radar5Factors: p.radar,
+          ragNotes: (p.ragNotes || []).map((n) => n.text),
+          uploadedDocument: uploadedDocName || "Жүктелмеген"
+        },
+        digitalTwin3D: {
+          elevationM: dInfo.elev,
+          slopeDeg: p.district.includes("Медеу") ? 3.2 : 2.1,
+          vertices: twinVertexCoords.length ? twinVertexCoords : computeParcelPolygon(p.lat, p.lng, p.areaHa).map((pt, i) => ({
+            label: `P${i + 1}`, lat: Number(pt[0].toFixed(6)), lng: Number(pt[1].toFixed(6))
+          })),
+          activeLayers: twinLayers
+        },
+        constructionSimulator: {
+          selectedBuilding: simCfg.name,
+          floors: simCfg.floors,
+          heightM: simCfg.h,
+          dimensionsM: `${simW}м × ${simD}м`,
+          rotationDeg: simRot,
+          footprintM2: simFoot,
+          grossFloorAreaM2: simFoot * simCfg.floors,
+          freeAreaM2: simFree,
+          landUsagePercent: `${simRatio}%`,
+          withinParcelBounds: !simOutOfBounds,
+          savedScenariosCount: savedSimScenarios.length,
+          savedScenarios: savedSimScenarios.slice(0, 4)
+        },
+        changeDetection: {
+          mode: "DEMO AI талдау",
+          selectedCompareDate: chgDate.label,
+          changePercent: `${chgDate.pct}%`,
+          detectedObjects: chgDate.objs,
+          savedSnapshotsCount: changeHistory.length
+        },
+        boundaryConflictAI: lastConflictResult || { status: "Бұл сессияда шекара қақтығысын тексеру әлі жүргізілмеген (Шекара Қақтығысы қойындысында тексеруге болады)." },
+        legalHistory: {
+          confirmedRecordsCount: legalRecs.length,
+          records: legalRecs.slice(0, 5)
+        },
+        recentInspections: inspectionHistoryCache.slice(0, 5).map((h) => ({
+          cad: h.cad, safety: h.safety, mlPrice: formatKzt(h.mlPrice || 0), date: h.createdAtIso
+        }))
+      };
+    }
+
+    function retrieveRagContext(query, history) {
+      const combinedText = [
+        query,
+        ...history.slice(-4).map((m) => m.text || "")
+      ].join(" ").toLowerCase();
+
+      const matchedDocs = [];
+      const sources = new Set(["Активті учаске: " + activeParcel.cad]);
+
+      // 1) Knowledge base matching
+      for (const doc of GEOCHECK_RAG_KB) {
+        if (doc.keywords.some((kw) => combinedText.includes(kw))) {
+          matchedDocs.push(`[${doc.id} — ${doc.title}]: ${doc.content}`);
+          sources.add(doc.title);
+        }
+      }
+
+      // 2) Mentioned cadastral numbers lookup across presets & history
+      const cadMatches = combinedText.match(/\b\d{2}-\d{3}-\d{3}-\d{3,4}\b/g) || [];
+      const mentionedParcels = [];
+      cadMatches.forEach((cad) => {
+        const found = Object.values(PARCEL_PRESETS).find((p) => p.cad === cad)
+          || inspectionHistoryCache.find((h) => h.cad === cad);
+        if (found && found.cad !== activeParcel.cad) {
+          mentionedParcels.push(found);
+          sources.add("Кадастр базасы: " + found.cad);
+        }
+      });
+
+      // 3) Mentioned Almaty districts lookup
+      const districtHits = [];
+      Object.entries(ALMATY_DISTRICTS).forEach(([name, info]) => {
+        const stem = name.replace("Алматы қ., ", "").split(" ")[0].slice(0, 5).toLowerCase();
+        if (combinedText.includes(stem) || combinedText.includes(info.prefix)) {
+          districtHits.push({ district: name, ...info });
+        }
+      });
+      if (districtHits.length) sources.add("Алматы аудандары базасы");
+
+      const liveSnapshot = collectLiveModulesSnapshot();
+      return {
+        sources: Array.from(sources).slice(0, 4),
+        systemPrompt: [
+          "Сен — GeoCheck AI 2.0 жүйесінің толыққанды интеллектуалды AI ассистентісің (Қазақстан, Алматы қаласының жер кадастры, GIS, жылжымайтын мүлік құқығы және 3D құрылыс сарапшысы).",
+          "",
+          "МІНДЕТТІ ЕРЕЖЕЛЕР:",
+          "1. Пайдаланушы қай тілде жазса (қазақша, орысша немесе ағылшынша), сол тілде еркін, нақты, құрылымды жауап бер.",
+          "2. Әңгіме контекстін міндетті түрде сақта: алдыңғы хабарламаларда айтылған тақырыптарға, функцияларға немесе учаскелерге сүйеніп жалғастыр.",
+          "3. Тек төмендегі нақты RAG деректеріне және жалпы расталған геодезия/құқық біліміне сүйен. Егер белгілі бір нақты дерек (мысалы, меншік иесінің аты-жөні, eGov-тың нақты ауыртпалығы немесе тексерілмеген кадастр) базада жоқ болса, оны ОЙДАН ШЫҒАРМА — нақты деректің жүйеде қолжетімсіз екенін ашық айт.",
+          "4. DEMO режиміндегі модульдер (мысалы AI Change Detection немесе тестілік қабаттасу) туралы айтқанда, оның DEMO екенін нақты ескерт.",
+          "5. Қажет болған жағдайда дереккөзді (ЕГКН, ҚР Жер кодексі, Құрылыс симуляторы, Digital Twin 3D т.б.) атап өт.",
+          "",
+          "=== АҒЫМДАҒЫ GEOCHECK AI МОДУЛЬДЕРІНІҢ НАҚТЫ ДЕРЕКТЕРІ (JSON) ===",
+          JSON.stringify(liveSnapshot, null, 2),
+          mentionedParcels.length ? "\n=== СҰРАҚТА АТАЛҒАН ҚОСЫМША УЧАСКЕЛЕР ===\n" + JSON.stringify(mentionedParcels, null, 2) : "",
+          districtHits.length ? "\n=== АЛМАТЫ АУДАНДАРЫ ДЕРЕКТЕРІ ===\n" + JSON.stringify(districtHits, null, 2) : "",
+          matchedDocs.length ? "\n=== RAG БІЛІМ БАЗАСЫНАН ТАБЫЛҒАН ҚҰЖАТТАР ===\n" + matchedDocs.join("\n") : ""
+        ].filter(Boolean).join("\n")
+      };
+    }
+
+    function buildGeminiContents(history, newUserText) {
+      const valid = history
+        .filter((m) => !m.isError && !m.isLoading && !m.isWelcome && (m.role === "user" || m.role === "model") && m.text?.trim())
+        .slice(-20);
+
+      const contents = [];
+      for (const m of valid) {
+        const last = contents[contents.length - 1];
+        if (last && last.role === m.role) {
+          last.parts[0].text += "\n" + m.text;
+        } else {
+          contents.push({ role: m.role, parts: [{ text: m.text }] });
+        }
+      }
+      while (contents.length && contents[0].role !== "user") {
+        contents.shift();
+      }
+      const last = contents[contents.length - 1];
+      if (last && last.role === "user") {
+        last.parts[0].text += "\n" + newUserText;
+      } else {
+        contents.push({ role: "user", parts: [{ text: newUserText }] });
+      }
+      return contents;
+    }
+
+    async function readGeminiSseStream(response, onChunk) {
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.includes("text/event-stream") || !response.body) {
+        const data = await response.json();
+        const fullText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("")
+          || data?.reply
+          || "";
+        if (fullText) onChunk(fullText);
+        return fullText;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let accumulated = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith("data:")) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const delta = parsed?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+            if (delta) {
+              accumulated += delta;
+              onChunk(accumulated);
+            }
+          } catch {}
+        }
+      }
+      return accumulated;
+    }
+
+    async function callRealGeminiAI(contents, systemPrompt, onChunk, signal) {
+      const sessionKey = (sessionStorage.getItem("geocheck_gemini_key") || "").trim();
+      const payload = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: { temperature: 0.35, topP: 0.9, maxOutputTokens: 1400 },
+        stream: true
+      };
+
+      // 1) Егер локалды тест үшін сессия кілті енгізілсе — тікелей Gemini Streaming API
+      if (sessionKey) {
+        const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
+        let lastErr = "Gemini API жауап бермеді";
+        for (const model of models) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(sessionKey)}`;
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal,
+            body: JSON.stringify({
+              system_instruction: payload.systemInstruction,
+              contents: payload.contents,
+              generationConfig: payload.generationConfig
+            })
+          });
+          if (!resp.ok) {
+            const errBody = await resp.json().catch(() => ({}));
+            lastErr = errBody?.error?.message || `HTTP ${resp.status}`;
+            if (resp.status === 404) continue;
+            throw new Error(`Gemini API (${model}): ${lastErr}`);
+          }
+          const text = await readGeminiSseStream(resp, onChunk);
+          if (text.trim()) return text;
+        }
+        throw new Error(lastErr);
+      }
+
+      // 2) Өндірістік (қауіпсіз) режим — серверлік Backend Proxy (/api/gemini-chat)
+      const backendUrl = getBackendUrl();
+      let resp;
+      try {
+        resp = await fetch(backendUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal,
+          body: JSON.stringify(payload)
+        });
+      } catch {
+        throw new Error(
+          `Серверлік AI прокси (${backendUrl}) қолжетімсіз. Backend серверді іске қосыңыз немесе локалды тестілеу үшін жоғарыдағы «🔑 API» арқылы Gemini кілтін енгізіңіз.`
+        );
+      }
+
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
+        const msg = errBody?.error || `HTTP ${resp.status}`;
+        if (resp.status === 404) {
+          throw new Error(
+            `Backend endpoint (${backendUrl}) табылмады (HTTP 404). Серверлік /api/gemini-chat проксиін іске қосыңыз немесе «🔑 API» терезесінен тестілік Gemini кілтін көрсетіңіз.`
+          );
+        }
+        throw new Error(`Backend AI қатесі (${resp.status}): ${msg}`);
+      }
+
+      const text = await readGeminiSseStream(resp, onChunk);
+      if (!text.trim()) {
+        throw new Error("Gemini API бос жауап қайтарды. Сұрақты қайта жіберіп көріңіз.");
+      }
+      return text;
+    }
+
+    async function handleChatQuery(rawQuery, isRetry = false) {
+      const q = (rawQuery || "").trim();
+      if (!q || isAiStreaming) return;
+
+      isAiStreaming = true;
+      aiAbortController = new AbortController();
+
+      // Контекстті осы сұрақ қосылғанға дейінгі тарихпен дайындау
+      const historyBefore = [...chatMessages];
+      const { systemPrompt, sources } = retrieveRagContext(q, historyBefore);
+      const geminiContents = buildGeminiContents(historyBefore, q);
+
+      if (!isRetry) {
+        chatMessages.push({ role: "user", text: q, timestamp: Date.now() });
+      }
+
+      const aiMsgObj = { role: "model", text: "", isLoading: true, sources, timestamp: Date.now() };
+      chatMessages.push(aiMsgObj);
+      renderChatBubbles();
+
+      try {
+        const finalReply = await callRealGeminiAI(
+          geminiContents,
+          systemPrompt,
+          (partialText) => {
+            aiMsgObj.isLoading = false;
+            aiMsgObj.text = partialText;
+            renderChatBubbles();
+          },
+          aiAbortController.signal
+        );
+
+        aiMsgObj.isLoading = false;
+        aiMsgObj.text = finalReply;
+        saveChatToStorage();
+        renderChatBubbles();
+      } catch (err) {
+        aiMsgObj.isLoading = false;
+        aiMsgObj.isError = true;
+        aiMsgObj.retryQuery = q;
+        aiMsgObj.text = err?.message || "Белгісіз API қатесі орын алды.";
+        renderChatBubbles();
+      } finally {
+        isAiStreaming = false;
+        aiAbortController = null;
+      }
+    }
+
+    window.retryLastAiMessage = (errorMsgIdx) => {
+      const errMsg = chatMessages[errorMsgIdx];
+      const queryToRetry = errMsg?.retryQuery;
+      if (!queryToRetry || isAiStreaming) return;
+      chatMessages.splice(errorMsgIdx, 1); // қате көпіршігін алып тастау
+      renderChatBubbles();
+      handleChatQuery(queryToRetry, true);
+    };
+
+    window.sendEmbeddedChat = () => {
+      const inp = document.getElementById("embeddedChatInput");
+      if (!inp) return;
+      const val = inp.value;
+      if (!val.trim() || isAiStreaming) return;
+      inp.value = "";
+      handleChatQuery(val);
+    };
+
+    window.sendFloatingChat = () => {
+      const inp = document.getElementById("floatingChatInput");
+      if (!inp) return;
+      const val = inp.value;
+      if (!val.trim() || isAiStreaming) return;
+      inp.value = "";
+      handleChatQuery(val);
+    };
+
+    window.askQuickPrompt = (txt) => handleChatQuery(txt);
+
+    window.clearChatHistory = (showNotice = true) => {
+      if (aiAbortController) aiAbortController.abort();
+      isAiStreaming = false;
+      chatMessages = [{
+        role: "model",
+        isWelcome: true,
+        text: "Сәлем! Мен **GeoCheck AI** ассистентімін. Кадастрлық учаскелер, заңнама, Digital Twin 3D, Құрылыс симуляторы немесе шекара тексеру бойынша кез келген сұрақты еркін жаза беріңіз — әңгіме контекстін сақтаймын."
+      }];
+      localStorage.removeItem(getChatStorageKey());
+      renderChatBubbles();
+      if (showNotice) showToast("Жаңа диалог басталды.", "info");
+    };function bootWorkspace() {
+      initCinematicAnimation();
+      initGisMap();
+      populateCompareSelects();
+      renderConflictCheckboxes();
+      loadChatHistory(); // <-- window.clearChatHistory() орнына (чат тарихы сақталады)
+      renderActiveParcelUI();
+      renderNotifications();
+      initBottom3DMap();
+    }
+        return res.end();
+      } else {
+        const data = await upstream.json();
+        return res.status(200).json(data);
+      }
+    } catch (err) {
+      lastError = err.message;
+    }
+  }
+
+  return res.status(502).json({ error: lastError });
 }
