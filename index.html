@@ -2490,7 +2490,7 @@
       updateGisMap();
     }
 
-    \const BKEY = "geocheck_boundaries_v1";
+const BKEY = "geocheck_boundaries_v1";
 let boundaries = JSON.parse(localStorage.getItem(BKEY) || "{}");
 let drawPts = null, drawLine = null;
 const cadKey = (c) => String(c || "").replace(/\D/g, "");
