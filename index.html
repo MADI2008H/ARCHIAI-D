@@ -882,7 +882,13 @@
             <span id="pinnedCountBadge" class="font-mono text-[10px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-lg border border-indigo-200 shrink-0">Бекітілген нүктелер: 0</span>
           </div>
 
-          <div class="rounded-2xl overflow-hidden border border-slate-200 relative">
+  
+        <div class="flex flex-wrap gap-2 text-xs font-bold">
+  <button type="button" onclick="startDraw()" class="px-3 py-2 rounded-xl bg-amber-100">✏️ Шекара сызу</button>
+  <button type="button" onclick="saveDraw()" class="px-3 py-2 rounded-xl bg-emerald-100">💾 Сақтау</button>
+  <button type="button" onclick="exportBoundaries()" class="px-3 py-2 rounded-xl bg-slate-100">⬇ parcels.json</button>
+</div>
+             <div class="rounded-2xl overflow-hidden border border-slate-200 relative">
             <div id="gisMap"></div>
           </div>
         </div>
@@ -2472,6 +2478,7 @@
       satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri" });
 
       gisMap.on("click", (e) => {
+        if (drawPts) { addDrawPoint(e.latlng); return; }
         const { lat, lng } = e.latlng;
         lastSearchedPoint = { lat, lng, address: `Картадан таңдалған (${lat.toFixed(6)}, ${lng.toFixed(6)})` };
         document.getElementById("pinSearchInput").value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
@@ -2483,28 +2490,103 @@
       updateGisMap();
     }
 
-    function updateGisMap() {
-      if (!gisMap) return;
-      const { lat, lng, areaHa, redLineMeters, cad, address } = activeParcel;
-      const pts = computeParcelPolygon(lat, lng, areaHa);
-      if (parcelPoly) gisMap.removeLayer(parcelPoly);
-      if (parcelMarker) gisMap.removeLayer(parcelMarker);
-      if (redLineOverlay) gisMap.removeLayer(redLineOverlay);
+    \const BKEY = "geocheck_boundaries_v1";
+let boundaries = JSON.parse(localStorage.getItem(BKEY) || "{}");
+let drawPts = null, drawLine = null;
+const cadKey = (c) => String(c || "").replace(/\D/g, "");
 
-      const polyColor = redLineMeters > 0 ? "#e11d48" : "#4f46e5";
-      parcelPoly = L.polygon(pts, { color: polyColor, weight: 2.5, fillColor: polyColor, fillOpacity: 0.22 }).addTo(gisMap);
-      parcelMarker = L.marker([lat, lng]).addTo(gisMap).bindPopup(
-        `<b>${escapeHtml(cad)}</b><br/>${escapeHtml(address)}<br/><span style="font-family:monospace;font-size:11px;">WGS84: ${lat.toFixed(6)}, ${lng.toFixed(6)}</span>`
-      );
+// parcels.json: барлық пайдаланушыға ортақ шекаралар
+fetch("/parcels.json")
+  .then((r) => (r.ok ? r.json() : {}))
+  .then((d) => { boundaries = { ...d, ...boundaries }; updateGisMap(); })
+  .catch(() => {});
 
-      if (redLineMeters > 0) {
-        redLineOverlay = L.polyline([[pts[0][0] + 0.00012, pts[0][1] - 0.00035], [pts[1][0] - 0.00008, pts[1][1] + 0.00035]], {
-          color: "#ef4444", weight: 3, dashArray: "8, 6"
-        }).addTo(gisMap);
-      }
-      gisMap.setView([lat, lng], 16);
+function ringAreaM2(ring) {
+  const k = Math.cos((ring[0][0] * Math.PI) / 180);
+  const xy = ring.map(([la, ln]) => [(ln - ring[0][1]) * 111320 * k, (la - ring[0][0]) * 111132]);
+  return Math.abs(xy.reduce((s, [x, y], i) => {
+    const [nx, ny] = xy[(i + 1) % xy.length];
+    return s + x * ny - nx * y;
+  }, 0)) / 2;
+}
+
+function updateGisMap() {
+  if (!gisMap) return;
+  [parcelPoly, parcelMarker, redLineOverlay].forEach((l) => l && gisMap.removeLayer(l));
+  parcelPoly = parcelMarker = redLineOverlay = null;
+
+  const p = activeParcel;
+  const ring = boundaries[cadKey(p.cad)];
+  let note;
+
+  if (ring) {
+    const c = L.latLngBounds(ring).getCenter();
+    p.lat = c.lat;
+    p.lng = c.lng;
+    note = `Қолмен сызылған шекара, ~${Math.round(ringAreaM2(ring))} м²`;
+  } else {
+    const pinned = customPinnedPoints[p.cad] ||
+      (lastSearchedPoint && lastSearchedPoint.lat === p.lat && lastSearchedPoint.lng === p.lng);
+    const preset = Object.values(PARCEL_PRESETS).some((x) => x.cad === p.cad && !x.id.startsWith("user_"));
+    note = pinned ? "Нүкте бекітілген, шекарасы жоқ"
+      : preset ? "Шамамен орналасу (демо)"
+      : "Орны белгісіз: шекараны сызыңыз";
+    if (!pinned && !preset) {
+      showToast(note, "warn");
+      gisMap.setView([p.lat, p.lng], 13);
     }
+  }
 
+  const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  const unknown = note.startsWith("Орны");
+  const coords = unknown ? "—" : `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`;
+  set("mapCoordChip", coords);
+  set("egknCoordSource", `WGS84: ${coords}`);
+  set("sourceTrustBadge", note);
+  if (unknown) return;
+
+  if (ring) {
+    parcelPoly = L.polygon(ring, { color: "#e11d48", weight: 3, fillOpacity: 0.2 }).addTo(gisMap);
+    gisMap.fitBounds(parcelPoly.getBounds(), { maxZoom: 18 });
+  } else {
+    gisMap.setView([p.lat, p.lng], 17);
+  }
+  parcelMarker = L.marker([p.lat, p.lng]).addTo(gisMap)
+    .bindPopup(`<b>${escapeHtml(p.cad)}</b><br>${escapeHtml(note)}`);
+}
+
+function addDrawPoint({ lat, lng }) {
+  drawPts.push([lat, lng]);
+  drawLine.setLatLngs(drawPts);
+}
+
+window.startDraw = () => {
+  if (!gisMap) return;
+  if (drawLine) gisMap.removeLayer(drawLine);
+  drawPts = [];
+  drawLine = L.polygon([], { color: "#f59e0b" }).addTo(gisMap);
+  window.setMapLayer("satellite");
+  showToast("Учаске бұрыштарын ретімен басыңыз", "info");
+};
+
+window.saveDraw = () => {
+  const key = cadKey(document.getElementById("cadastralInput").value);
+  if (!drawPts || drawPts.length < 3 || key.length < 11) {
+    return showToast("Нөмірді толық жазып, кемінде 3 нүкте қойыңыз", "warn");
+  }
+  boundaries[key] = drawPts;
+  localStorage.setItem(BKEY, JSON.stringify(boundaries));
+  gisMap.removeLayer(drawLine);
+  drawPts = drawLine = null;
+  window.startFullInspection();
+};
+
+window.exportBoundaries = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(boundaries)], { type: "application/json" }));
+  a.download = "parcels.json";
+  a.click();
+};
     window.setMapLayer = (mode) => {
       if (!gisMap) return;
       const sBtn = document.getElementById("mapStreetBtn");
