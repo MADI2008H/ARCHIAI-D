@@ -2681,7 +2681,15 @@ window.exportBoundaries = () => {
       }
 
       try {
-        const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent("Алматы, " + q)}`);
+        const clean = q
+  .replace(/г\.\s*Алматы,?/i, "")
+  .replace(/р-н\s+[^,]+,?/i, "")
+  .replace(/(н\.п\.|кв\.)\s*\d+/i, "")
+  .replace(/мкр\.?/i, "микрорайон")
+  .replace(/д\.\s*/i, "")
+  .replace(/[,\s]+$/, "")
+  .trim();
+const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent("Алматы, " + clean)}`);
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         const data = await resp.json();
         if (data?.[0]) {
